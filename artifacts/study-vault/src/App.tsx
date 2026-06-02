@@ -1245,8 +1245,8 @@ function AdminPage({ materials, subjects, settings, activeTab, setActiveTab, sho
         return (
           <>
             <div className="add-subject-row">
-              <input ref={newSubjectRef} className="form-input" style={{ flex: 1 }} type="text" placeholder="Novi predmet..." />
-              <button className="btn btn-primary" style={{ flexShrink: 0, padding: "0 14px", fontSize: 13, whiteSpace: "nowrap" }} onClick={addSubject}>➕ Dodaj</button>
+              <input ref={newSubjectRef} className="form-input" type="text" placeholder="Novi predmet..." />
+              <button className="btn btn-primary" style={{ padding: "10px 20px", whiteSpace: "nowrap" }} onClick={addSubject}>➕ Dodaj</button>
             </div>
             <div className="subjects-list">
               {subjects.map((s: string) => {
