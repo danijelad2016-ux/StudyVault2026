@@ -137,9 +137,10 @@ export default function App() {
   useEffect(() => {
     // Clear old seed data if present (version migration)
     const dataVersion = localStorage.getItem("sv_data_version");
-    if (dataVersion !== "2") {
+    if (dataVersion !== "3") {
       localStorage.removeItem("sv_materials");
-      localStorage.setItem("sv_data_version", "2");
+      localStorage.removeItem("sv_subjects");
+      localStorage.setItem("sv_data_version", "3");
     }
     const nick = localStorage.getItem("sv_session");
     if (!nick) return;
@@ -834,8 +835,8 @@ function AdminPage({ materials, subjects, settings, activeTab, setActiveTab, sho
   const accounts = loadAccounts();
   const reports = loadReports();
   const totalCoins = Object.values(accounts).reduce((s: number, a: any) => s + (a.coins || 0), 0);
-  const priceRef = useRef<HTMLInputElement>(null);
-  const yearRef = useRef<HTMLInputElement>(null);
+  const [priceVal, setPriceVal] = useState(String(settings.defaultPrice));
+  const [yearVal, setYearVal] = useState(String(settings.currentYear));
   const newSubjectRef = useRef<HTMLInputElement>(null);
   const priceRefs = useRef<Record<number, HTMLInputElement | null>>({});
 
@@ -879,7 +880,7 @@ function AdminPage({ materials, subjects, settings, activeTab, setActiveTab, sho
   };
 
   const saveDefaultPrice = () => {
-    const val = parseInt(priceRef.current?.value || "");
+    const val = parseInt(priceVal);
     if (!val || val < 1) { showToast("Nevažeća vrijednost!", "error"); return; }
     const s = { ...settings, defaultPrice: val };
     saveSettings(s); setSettings(s);
@@ -887,7 +888,7 @@ function AdminPage({ materials, subjects, settings, activeTab, setActiveTab, sho
   };
 
   const saveCurrentYear = () => {
-    const val = yearRef.current?.value?.trim();
+    const val = yearVal.trim();
     if (!val) { showToast("Upiši školsku godinu!", "error"); return; }
     const s = { ...settings, currentYear: val };
     saveSettings(s); setSettings(s);
@@ -1019,20 +1020,35 @@ function AdminPage({ materials, subjects, settings, activeTab, setActiveTab, sho
         );
       case "settings":
         return (
-          <div className="profile-settings" style={{ border: "none", padding: 0 }}>
-            <div className="form-group">
-              <label className="form-label">Defaultna cijena otključavanja (🪙)</label>
-              <div className="settings-row">
-                <input ref={priceRef} className="form-input" type="number" min={1} max={999} defaultValue={settings.defaultPrice} style={{ flex: 1 }} />
-                <button className="btn btn-primary" onClick={saveDefaultPrice}>Spremi</button>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20 }}>
+            <div className="card" style={{ padding: 24 }}>
+              <div className="settings-title" style={{ marginBottom: 16 }}>Defaultna cijena otključavanja</div>
+              <div className="form-group" style={{ marginBottom: 16 }}>
+                <label className="form-label">Cijena (coini)</label>
+                <input
+                  className="form-input"
+                  type="number"
+                  min={1}
+                  max={999}
+                  value={priceVal}
+                  onChange={e => setPriceVal(e.target.value)}
+                />
               </div>
+              <button className="btn btn-primary" style={{ width: "100%" }} onClick={saveDefaultPrice}>Spremi</button>
             </div>
-            <div className="form-group" style={{ marginBottom: 0 }}>
-              <label className="form-label">Trenutna školska godina</label>
-              <div className="settings-row">
-                <input ref={yearRef} className="form-input" type="text" defaultValue={settings.currentYear} style={{ flex: 1 }} />
-                <button className="btn btn-primary" onClick={saveCurrentYear}>Spremi</button>
+            <div className="card" style={{ padding: 24 }}>
+              <div className="settings-title" style={{ marginBottom: 16 }}>Trenutna školska godina</div>
+              <div className="form-group" style={{ marginBottom: 16 }}>
+                <label className="form-label">Školska godina</label>
+                <input
+                  className="form-input"
+                  type="text"
+                  placeholder="npr. 2024/25"
+                  value={yearVal}
+                  onChange={e => setYearVal(e.target.value)}
+                />
               </div>
+              <button className="btn btn-primary" style={{ width: "100%" }} onClick={saveCurrentYear}>Spremi</button>
             </div>
           </div>
         );
