@@ -672,7 +672,6 @@ function MaterialCard({ m, user, isAdmin, onUnlock, onReport, onViewImage, onLik
         </div>
       )}
       <div className="material-card-header">
-        <div className="file-icon" style={{ background: TYPE_COLORS[m.type] + "22", color: TYPE_COLORS[m.type] }}>{TYPE_EMOJIS[m.type]}</div>
         <div>
           <div className="material-title">{m.title}</div>
           <div className="material-meta">{m.subject} • {m.grade} {m.professor ? `• ${m.professor}` : ""}</div>
