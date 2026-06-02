@@ -495,7 +495,7 @@ function HomePage({ user, materials, isAdmin, nav, showToast, setUnlockTarget, s
         {[
           { icon: "📚", val: materials.length, label: "Ukupno gradivo", delta: "sva dostupna gradiva", color: "rgba(79,142,247,0.12)" },
           { icon: "📤", val: isAdmin ? "—" : (user.uploads || 0), label: "Moji uploadi", delta: "tvoji materijali", color: "rgba(16,185,129,0.12)", deltaC: "var(--text2)" },
-          { icon: "🪙", val: isAdmin ? "∞" : (user.coins || 0), label: "Moji coini", delta: "virtualna valuta", color: "rgba(245,158,11,0.12)" },
+          { icon: "💰", val: isAdmin ? "∞" : (user.coins || 0), label: "Moji coini", delta: "virtualna valuta", color: "rgba(245,158,11,0.12)" },
           { icon: "🔓", val: isAdmin ? "∞" : unlocked, label: "Otključano", delta: "materijala", color: "rgba(124,58,237,0.12)", deltaC: "var(--text2)" },
         ].map((s, i) => (
           <div key={i} className="stat-card">
@@ -649,63 +649,85 @@ function UploadPage({ subjects, settings, uploadFile, setUploadFile, fileInputRe
   return (
     <div>
       <div className="page-header">
-        <div className="page-title">📤 Upload gradiva</div>
-        <div className="page-subtitle">Podijeli znanje i zaradi coinove</div>
+        <div className="page-title">Upload gradiva</div>
+        <div className="page-subtitle">Podijeli znanje i zaradi coine</div>
       </div>
-      <div className="upload-zone" onClick={() => fileInputRef.current?.click()}
-        onDragOver={e => { e.preventDefault(); e.currentTarget.classList.add("drag-over"); }}
-        onDragLeave={e => e.currentTarget.classList.remove("drag-over")}
-        onDrop={e => { e.preventDefault(); e.currentTarget.classList.remove("drag-over"); const file = e.dataTransfer?.files?.[0]; if (file) handleFile(file); }}>
-        <div className="upload-zone-icon">{uploadFile ? "📎" : "📁"}</div>
-        <div className="upload-zone-title">{uploadFile || "Povuci datoteku ovdje ili klikni"}</div>
-        <div className="upload-zone-sub">{uploadFile ? "Datoteka odabrana" : "Podržano: PDF, DOC, PPT, IMG, VID, ZIP"}</div>
-        <input ref={fileInputRef} type="file" style={{ display: "none" }} accept=".pdf,.doc,.docx,.ppt,.pptx,.jpg,.jpeg,.png,.gif,.mp4,.zip"
-          onChange={e => { const file = e.target.files?.[0]; if (file) handleFile(file); }} />
-      </div>
-      <div className="coin-preview">
-        <div className="stat-icon" style={{ background: "rgba(245,158,11,0.15)" }}>🪙</div>
-        <div>
-          <div className="coin-preview-main">Zaradit ćeš +10 🪙 za upload · +2 🪙 za svaki download tvog sadržaja</div>
-          <div className="coin-preview-sub">Bonus: +50 🪙 za svakih 10 objavljenih materijala · Defaultna cijena: {settings.defaultPrice} 🪙</div>
+      <div className="upload-layout">
+        <div className="upload-main">
+          <div className="upload-zone" onClick={() => fileInputRef.current?.click()}
+            onDragOver={e => { e.preventDefault(); e.currentTarget.classList.add("drag-over"); }}
+            onDragLeave={e => e.currentTarget.classList.remove("drag-over")}
+            onDrop={e => { e.preventDefault(); e.currentTarget.classList.remove("drag-over"); const file = e.dataTransfer?.files?.[0]; if (file) handleFile(file); }}>
+            <div className="upload-zone-icon">{uploadFile ? "📎" : "📁"}</div>
+            <div className="upload-zone-title">{uploadFile || "Povuci datoteku ovdje ili klikni za odabir"}</div>
+            <div className="upload-zone-sub">{uploadFile ? "Datoteka odabrana" : "PDF, DOC, PPT, IMG, ZIP · max 4 MB"}</div>
+            <input ref={fileInputRef} type="file" style={{ display: "none" }} accept=".pdf,.doc,.docx,.ppt,.pptx,.jpg,.jpeg,.png,.gif,.mp4,.zip"
+              onChange={e => { const file = e.target.files?.[0]; if (file) handleFile(file); }} />
+          </div>
+          <div className="upload-form-grid">
+            <div className="form-group">
+              <label className="form-label">Predmet</label>
+              <select className="form-select" value={form.subject} onChange={e => f("subject")(e.target.value)}>
+                <option value="">Odaberi predmet</option>
+                {subjects.map((s: string) => <option key={s}>{s}</option>)}
+              </select>
+            </div>
+            <div className="form-group">
+              <label className="form-label">Razred</label>
+              <select className="form-select" value={form.grade} onChange={e => f("grade")(e.target.value)}>
+                <option value="">Odaberi razred</option>
+                {GRADE_OPTIONS.map(g => <option key={g}>{g}</option>)}
+              </select>
+            </div>
+            <div className="form-group">
+              <label className="form-label">Školska godina</label>
+              <input className="form-input" type="text" placeholder={settings.currentYear} value={form.year} onChange={e => f("year")(e.target.value)} />
+            </div>
+            <div className="form-group">
+              <label className="form-label">Profesor</label>
+              <input className="form-input" type="text" placeholder="Ime profesora..." value={form.professor} onChange={e => f("professor")(e.target.value)} />
+            </div>
+            <div className="form-group">
+              <label className="form-label">Datum materijala</label>
+              <input className="form-input" type="date" value={form.date} onChange={e => f("date")(e.target.value)} />
+            </div>
+            <div className="form-group full">
+              <label className="form-label">Naslov materijala <span style={{ color: "#ef4444" }}>*</span></label>
+              <input className="form-input" type="text" placeholder="Npr. Matematika – Razlomci skripta..." value={form.title} onChange={e => f("title")(e.target.value)} />
+            </div>
+            <div className="form-group full">
+              <label className="form-label">Opis</label>
+              <textarea className="form-textarea" placeholder="Kratki opis materijala..." value={form.desc} onChange={e => f("desc")(e.target.value)} />
+            </div>
+          </div>
+          <button className="btn btn-primary upload-submit-btn" onClick={() => onSubmit({ ...form, year: form.year || settings.currentYear }, fileObjRef.current)}>
+            📤 Objavi gradivo
+          </button>
+        </div>
+        <div className="upload-sidebar">
+          <div className="upload-reward-card">
+            <div className="upload-reward-icon">💰</div>
+            <div>
+              <div className="upload-reward-amount">+10 💰</div>
+              <div className="upload-reward-label">Zaradit ćeš za upload</div>
+            </div>
+          </div>
+          <div className="upload-info-card">
+            <div className="upload-info-row">
+              <span className="upload-info-icon">💰</span>
+              <span>Cijena otključavanja: <strong>{settings.defaultPrice} 💰</strong></span>
+            </div>
+            <div className="upload-info-row">
+              <span className="upload-info-icon">⬇️</span>
+              <span>Svaki download donosi <strong>+2 💰</strong></span>
+            </div>
+            <div className="upload-info-row">
+              <span className="upload-info-icon">📅</span>
+              <span>Školska godina: <strong>{form.year || settings.currentYear}</strong></span>
+            </div>
+          </div>
         </div>
       </div>
-      <div className="upload-form-grid">
-        <div className="form-group">
-          <label className="form-label">Predmet</label>
-          <select className="form-select" value={form.subject} onChange={e => f("subject")(e.target.value)}>
-            <option value="">Odaberi predmet</option>
-            {subjects.map((s: string) => <option key={s}>{s}</option>)}
-          </select>
-        </div>
-        <div className="form-group">
-          <label className="form-label">Razred</label>
-          <select className="form-select" value={form.grade} onChange={e => f("grade")(e.target.value)}>
-            <option value="">Odaberi razred</option>
-            {GRADE_OPTIONS.map(g => <option key={g}>{g}</option>)}
-          </select>
-        </div>
-        <div className="form-group">
-          <label className="form-label">Školska godina</label>
-          <input className="form-input" type="text" placeholder={settings.currentYear} value={form.year} onChange={e => f("year")(e.target.value)} />
-        </div>
-        <div className="form-group">
-          <label className="form-label">Profesor</label>
-          <input className="form-input" type="text" placeholder="Ime profesora..." value={form.professor} onChange={e => f("professor")(e.target.value)} />
-        </div>
-        <div className="form-group">
-          <label className="form-label">Datum materijala</label>
-          <input className="form-input" type="date" value={form.date} onChange={e => f("date")(e.target.value)} />
-        </div>
-        <div className="form-group full">
-          <label className="form-label">Naslov materijala</label>
-          <input className="form-input" type="text" placeholder="Npr. Matematika – Integrali skripta" value={form.title} onChange={e => f("title")(e.target.value)} />
-        </div>
-        <div className="form-group full">
-          <label className="form-label">Opis</label>
-          <textarea className="form-textarea" placeholder="Kratak opis gradiva..." value={form.desc} onChange={e => f("desc")(e.target.value)} />
-        </div>
-      </div>
-      <button className="btn btn-primary" style={{ maxWidth: 200 }} onClick={() => onSubmit({ ...form, year: form.year || settings.currentYear }, fileObjRef.current)}>📤 Objavi gradivo</button>
     </div>
   );
 }
@@ -818,10 +840,11 @@ function ProfilePage({ user, materials, isAdmin, showToast, refresh, reloadUser 
   };
 
   const coinHistory = [
-    { icon: "🎁", name: "Dnevna nagrada", amount: "+15", plus: true, date: "Danas" },
+    { icon: "🚀", name: "Bonus za 10 objava", amount: "+50", plus: true, date: "Primjer" },
     { icon: "📤", name: "Upload materijala", amount: "+10", plus: true, date: "Jučer" },
     { icon: "🔒", name: "Otključavanje materijala", amount: "-5", plus: false, date: "2 dana" },
     { icon: "📝", name: "Registracija bonus", amount: "+50", plus: true, date: "01.01.2025" },
+    { icon: "⬇️", name: "Download tvog materijala", amount: "+2", plus: true, date: "Primjer" },
   ];
 
   return (
@@ -1161,7 +1184,7 @@ function DocsPage() {
         <table className="doc-table">
           <thead><tr><th>Akcija</th><th>Coini</th></tr></thead>
           <tbody>
-            {[["Registracija", "+50 🪙"], ["Upload materijala", "+10 🪙"], ["Dnevna nagrada", "+15 🪙"], ["Otključaj materijal", "-X 🪙 (admin definira)"], ["Svaki download", "+2 🪙 (vizualno)"]].map(([a, c]) => (
+            {[["Registracija", "+50 🪙"], ["Upload materijala", "+10 🪙"], ["Bonus za 10 objava", "+50 🪙"], ["Otključaj materijal", "-X 🪙 (admin definira)"], ["Svaki download tvog sadržaja", "+2 🪙"]].map(([a, c]) => (
               <tr key={a}><td>{a}</td><td>{c}</td></tr>
             ))}
           </tbody>
