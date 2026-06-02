@@ -151,7 +151,7 @@ export default function App() {
   const [activeAdminTab, setActiveAdminTab] = useState("overview");
   const [unlockTarget, setUnlockTarget] = useState<Material | null>(null);
   const [reportTarget, setReportTarget] = useState<Material | null>(null);
-  const [imageViewer, setImageViewer] = useState<{ url: string; title: string } | null>(null);
+  const [imageViewer, setImageViewer] = useState<{ url: string; title: string; id: number } | null>(null);
   const [uploadFile, setUploadFile] = useState<string | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [tick, setTick] = useState(0);
@@ -268,12 +268,16 @@ export default function App() {
       addCoinEvent(m.uploader, { icon: "⬇️", name: `Download: ${m.title}`, amount: "+2", plus: true });
     }
     saveAccounts(accounts);
-    const mats = loadMaterials();
-    const idx = mats.findIndex(x => x.id === m.id);
-    if (idx !== -1) { mats[idx].downloads++; saveMaterials(mats); }
     setUnlockTarget(null);
     reloadUser(nick);
     showToast(`Materijal otključan! Potrošeno -${m.coins} 💰`, "success");
+    refresh();
+  };
+
+  const doDownload = (id: number) => {
+    const mats = loadMaterials();
+    const idx = mats.findIndex(x => x.id === id);
+    if (idx !== -1) { mats[idx].downloads++; saveMaterials(mats); }
     refresh();
   };
 
@@ -354,14 +358,14 @@ export default function App() {
 
   const renderCurrentPage = () => {
     switch (page) {
-      case "home": return <HomePage user={user!} materials={materials} isAdmin={isAdmin()} nav={nav} showToast={showToast} setUnlockTarget={setUnlockTarget} setReportTarget={setReportTarget} setImageViewer={setImageViewer} doLike={doLike} />;
-      case "explore": return <ExplorePage user={user!} materials={materials} isAdmin={isAdmin()} searchQuery={searchQuery} setSearchQuery={setSearchQuery} filterSubject={filterSubject} setFilterSubject={setFilterSubject} filterUnlocked={filterUnlocked} setFilterUnlocked={setFilterUnlocked} subjects={subjects} setUnlockTarget={setUnlockTarget} setReportTarget={setReportTarget} setImageViewer={setImageViewer} showToast={showToast} doLike={doLike} />;
+      case "home": return <HomePage user={user!} materials={materials} isAdmin={isAdmin()} nav={nav} showToast={showToast} setUnlockTarget={setUnlockTarget} setReportTarget={setReportTarget} setImageViewer={setImageViewer} doLike={doLike} doDownload={doDownload} />;
+      case "explore": return <ExplorePage user={user!} materials={materials} isAdmin={isAdmin()} searchQuery={searchQuery} setSearchQuery={setSearchQuery} filterSubject={filterSubject} setFilterSubject={setFilterSubject} filterUnlocked={filterUnlocked} setFilterUnlocked={setFilterUnlocked} subjects={subjects} setUnlockTarget={setUnlockTarget} setReportTarget={setReportTarget} setImageViewer={setImageViewer} showToast={showToast} doLike={doLike} doDownload={doDownload} />;
       case "upload": return <UploadPage subjects={subjects} settings={settings} uploadFile={uploadFile} setUploadFile={setUploadFile} fileInputRef={fileInputRef} onSubmit={doUpload} />;
       case "leaderboard": return <LeaderboardPage />;
       case "profile": return <ProfilePage user={user!} materials={materials} isAdmin={isAdmin()} showToast={showToast} refresh={refresh} reloadUser={reloadUser} />;
-      case "admin": return isAdmin() ? <AdminPage materials={materials} subjects={subjects} settings={settings} activeTab={activeAdminTab} setActiveTab={setActiveAdminTab} showToast={showToast} refresh={refresh} setSettings={setSettings} /> : <HomePage user={user!} materials={materials} isAdmin={isAdmin()} nav={nav} showToast={showToast} setUnlockTarget={setUnlockTarget} setReportTarget={setReportTarget} setImageViewer={setImageViewer} doLike={doLike} />;
-      case "docs": return isAdmin() ? <DocsPage /> : <HomePage user={user!} materials={materials} isAdmin={isAdmin()} nav={nav} showToast={showToast} setUnlockTarget={setUnlockTarget} setReportTarget={setReportTarget} setImageViewer={setImageViewer} doLike={doLike} />;
-      default: return <HomePage user={user!} materials={materials} isAdmin={isAdmin()} nav={nav} showToast={showToast} setUnlockTarget={setUnlockTarget} setReportTarget={setReportTarget} setImageViewer={setImageViewer} doLike={doLike} />;
+      case "admin": return isAdmin() ? <AdminPage materials={materials} subjects={subjects} settings={settings} activeTab={activeAdminTab} setActiveTab={setActiveAdminTab} showToast={showToast} refresh={refresh} setSettings={setSettings} /> : <HomePage user={user!} materials={materials} isAdmin={isAdmin()} nav={nav} showToast={showToast} setUnlockTarget={setUnlockTarget} setReportTarget={setReportTarget} setImageViewer={setImageViewer} doLike={doLike} doDownload={doDownload} />;
+      case "docs": return isAdmin() ? <DocsPage /> : <HomePage user={user!} materials={materials} isAdmin={isAdmin()} nav={nav} showToast={showToast} setUnlockTarget={setUnlockTarget} setReportTarget={setReportTarget} setImageViewer={setImageViewer} doLike={doLike} doDownload={doDownload} />;
+      default: return <HomePage user={user!} materials={materials} isAdmin={isAdmin()} nav={nav} showToast={showToast} setUnlockTarget={setUnlockTarget} setReportTarget={setReportTarget} setImageViewer={setImageViewer} doLike={doLike} doDownload={doDownload} />;
     }
   };
 
@@ -380,7 +384,7 @@ export default function App() {
         <ReportModal material={reportTarget} onConfirm={(reason) => doReport(reportTarget, reason)} onCancel={() => setReportTarget(null)} />
       )}
       {imageViewer && (
-        <ImageViewerModal url={imageViewer.url} title={imageViewer.title} onClose={() => setImageViewer(null)} />
+        <ImageViewerModal url={imageViewer.url} title={imageViewer.title} onClose={() => setImageViewer(null)} onDownload={() => doDownload(imageViewer.id)} />
       )}
       <div id="toast-container">
         {toasts.map(t => (
@@ -552,7 +556,7 @@ function TrendingCard({ m, rank, rankColor, user, isAdmin, onLike }: { m: Materi
 }
 
 // ========== HOME PAGE ==========
-function HomePage({ user, materials, isAdmin, nav, showToast, setUnlockTarget, setReportTarget, setImageViewer, doLike }: any) {
+function HomePage({ user, materials, isAdmin, nav, showToast, setUnlockTarget, setReportTarget, setImageViewer, doLike, doDownload }: any) {
   const trending = [...materials].sort((a: Material, b: Material) => b.downloads - a.downloads).slice(0, 3);
   const recent = [...materials].sort((a: Material, b: Material) => b.id - a.id).slice(0, 4);
   const unlocked = (user.unlocked || []).length;
@@ -623,14 +627,14 @@ function HomePage({ user, materials, isAdmin, nav, showToast, setUnlockTarget, s
       {recent.length === 0
         ? <div className="empty-state"><div className="empty-state-emoji">📂</div><div className="empty-state-title">Još nema objavljenih materijala</div><div>Uploadaj gradivo i pomaži drugima!</div></div>
         : <div className="materials-grid">
-            {recent.map((m: Material) => <MaterialCard key={m.id} m={m} user={user} isAdmin={isAdmin} onUnlock={setUnlockTarget} onReport={setReportTarget} onViewImage={setImageViewer} onLike={doLike} showToast={showToast} />)}
+            {recent.map((m: Material) => <MaterialCard key={m.id} m={m} user={user} isAdmin={isAdmin} onUnlock={setUnlockTarget} onReport={setReportTarget} onViewImage={setImageViewer} onLike={doLike} onDownload={doDownload} showToast={showToast} />)}
           </div>}
     </div>
   );
 }
 
 // ========== MATERIAL CARD ==========
-function MaterialCard({ m, user, isAdmin, onUnlock, onReport, onViewImage, onLike, showToast }: { m: Material; user: User; isAdmin: boolean; onUnlock: (m: Material) => void; onReport?: (m: Material) => void; onViewImage?: (v: { url: string; title: string }) => void; onLike?: (m: Material) => void; showToast: (msg: string, type?: string) => void }) {
+function MaterialCard({ m, user, isAdmin, onUnlock, onReport, onViewImage, onLike, onDownload, showToast }: { m: Material; user: User; isAdmin: boolean; onUnlock: (m: Material) => void; onReport?: (m: Material) => void; onViewImage?: (v: { url: string; title: string; id: number }) => void; onLike?: (m: Material) => void; onDownload?: (id: number) => void; showToast: (msg: string, type?: string) => void }) {
   const unlocked = isAdmin || (user.unlocked || []).includes(m.id);
   const hasLiked = (user.likedMaterials || []).includes(m.id);
   const sc = getSubjectColor(m.subject);
@@ -647,13 +651,14 @@ function MaterialCard({ m, user, isAdmin, onUnlock, onReport, onViewImage, onLik
     const data = loadFileData(m.id);
     if (!data) { showToast("Datoteka nije dostupna za preuzimanje.", "error"); return; }
     downloadFromBase64(data, m.title + "." + m.type);
+    if (onDownload) onDownload(m.id);
     showToast("Preuzimanje započeto!", "success");
   };
 
   const handleView = () => {
     const data = loadFileData(m.id);
     if (!data) { showToast("Slika nije dostupna za prikaz.", "error"); return; }
-    if (onViewImage) onViewImage({ url: data, title: m.title });
+    if (onViewImage) onViewImage({ url: data, title: m.title, id: m.id });
   };
 
   return (
@@ -716,7 +721,7 @@ function MaterialCard({ m, user, isAdmin, onUnlock, onReport, onViewImage, onLik
 }
 
 // ========== EXPLORE PAGE ==========
-function ExplorePage({ user, materials, isAdmin, searchQuery, setSearchQuery, filterSubject, setFilterSubject, filterUnlocked, setFilterUnlocked, subjects, setUnlockTarget, setReportTarget, setImageViewer, showToast, doLike }: any) {
+function ExplorePage({ user, materials, isAdmin, searchQuery, setSearchQuery, filterSubject, setFilterSubject, filterUnlocked, setFilterUnlocked, subjects, setUnlockTarget, setReportTarget, setImageViewer, showToast, doLike, doDownload }: any) {
   let filtered = [...materials];
   const q = searchQuery.toLowerCase();
   if (q) filtered = filtered.filter((m: Material) => m.title.toLowerCase().includes(q) || m.subject.toLowerCase().includes(q) || (m.desc || "").toLowerCase().includes(q));
@@ -746,7 +751,7 @@ function ExplorePage({ user, materials, isAdmin, searchQuery, setSearchQuery, fi
       </div>
       {filtered.length === 0
         ? <div className="empty-state"><div className="empty-state-emoji">📭</div><div className="empty-state-title">Nema pronađenih materijala</div><div>Pokušaj s drugim pojmom ili filtrom</div></div>
-        : <div className="materials-grid">{filtered.map((m: Material) => <MaterialCard key={m.id} m={m} user={user} isAdmin={isAdmin} onUnlock={setUnlockTarget} onReport={setReportTarget} onViewImage={setImageViewer} onLike={doLike} showToast={showToast} />)}</div>}
+        : <div className="materials-grid">{filtered.map((m: Material) => <MaterialCard key={m.id} m={m} user={user} isAdmin={isAdmin} onUnlock={setUnlockTarget} onReport={setReportTarget} onViewImage={setImageViewer} onLike={doLike} onDownload={doDownload} showToast={showToast} />)}</div>}
 
     </div>
   );
@@ -1382,12 +1387,13 @@ function ReportModal({ material, onConfirm, onCancel }: { material: Material; on
 }
 
 // ========== IMAGE VIEWER MODAL ==========
-function ImageViewerModal({ url, title, onClose }: { url: string; title: string; onClose: () => void }) {
+function ImageViewerModal({ url, title, onClose, onDownload }: { url: string; title: string; onClose: () => void; onDownload?: () => void }) {
   const downloadImg = () => {
     const a = document.createElement("a");
     a.href = url;
     a.download = title + ".png";
     a.click();
+    if (onDownload) onDownload();
   };
   return (
     <div className="modal-overlay" onClick={e => { if (e.target === e.currentTarget) onClose(); }} style={{ zIndex: 1100 }}>
