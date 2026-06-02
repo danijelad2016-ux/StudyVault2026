@@ -892,8 +892,8 @@ body::before {
 }
 .subject-item-name { flex: 1; font-size: 14px; }
 .subject-item-count { font-size: 12px; color: var(--text2); }
-.add-subject-row { display: flex; gap: 10px; margin-bottom: 16px; }
-.add-subject-row input { flex: 1; }
+.add-subject-row { display: flex; gap: 10px; margin-bottom: 16px; align-items: center; }
+.add-subject-row input { flex: 1; min-width: 0; }
 
 /* DOCS */
 .doc-section {
