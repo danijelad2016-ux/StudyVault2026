@@ -4,8 +4,16 @@ import { useEffect, useRef, useState } from "react";
 const ADMIN_NICKNAME = "studyvault";
 const ADMIN_PASSWORD = "admin123";
 
-const GRADE_OPTIONS = ["1. razred", "2. razred", "3. razred", "4. razred", "Profesor"];
-const DEFAULT_SUBJECTS = ["Matematika", "Fizika", "Kemija", "Hrvatski", "Engleski", "Informatika", "Povijest", "Geografija", "Biologija"];
+const GRADE_OPTIONS = [
+  "1a", "1b", "2a", "2b", "3a", "3b", "4a", "4b",
+  "5a", "5b", "6a", "6b", "7a", "7b", "8a", "8b"
+];
+const DEFAULT_SUBJECTS = [
+  "Matematika", "Hrvatski jezik", "Engleski jezik", "Likovna kultura",
+  "Glazbena kultura", "Tjelesna i zdravstvena kultura", "Priroda i društvo",
+  "Priroda", "Biologija", "Kemija", "Fizika", "Povijest", "Geografija",
+  "Informatika", "Vjeronauk / Etika"
+];
 
 const TYPE_COLORS: Record<string, string> = {
   pdf: "#ef4444", doc: "#3b82f6", ppt: "#f97316",
@@ -16,8 +24,11 @@ const TYPE_EMOJIS: Record<string, string> = {
 };
 const SUBJECT_COLORS: Record<string, string> = {
   "Matematika": "#3b82f6", "Fizika": "#8b5cf6", "Kemija": "#10b981",
-  "Hrvatski": "#f59e0b", "Engleski": "#ef4444", "Informatika": "#06b6d4",
-  "Povijest": "#f97316", "Geografija": "#84cc16", "Biologija": "#ec4899"
+  "Hrvatski jezik": "#f59e0b", "Engleski jezik": "#ef4444", "Informatika": "#06b6d4",
+  "Povijest": "#f97316", "Geografija": "#84cc16", "Biologija": "#ec4899",
+  "Priroda i društvo": "#22c55e", "Priroda": "#16a34a",
+  "Likovna kultura": "#a855f7", "Glazbena kultura": "#e879f9",
+  "Tjelesna i zdravstvena kultura": "#0ea5e9", "Vjeronauk / Etika": "#f472b6"
 };
 const AVATAR_GRADIENTS = [
   ["#4f8ef7","#7c3aed"], ["#10b981","#3b82f6"], ["#f59e0b","#ef4444"],
@@ -32,19 +43,12 @@ const ACHIEVEMENTS = [
   { id: "top3", emoji: "🏆", name: "Top 3", desc: "Uđi u top 3 na ljestvici" },
   { id: "scholar", emoji: "📖", name: "Scholar", desc: "Otključaj 20 materijala" },
 ];
-const SEED_MATERIALS = [
-  { id: 1001, title: "Matematika – Integrali skripta", subject: "Matematika", grade: "3. razred", year: "2024/25", professor: "Horvat", date: "2025-01-20", uploader: "admin", coins: 5, type: "pdf", likes: 24, downloads: 87, hot: true, desc: "Kompletna skripta za ispravak iz integrala. Sadrži teoriju, primjere i zadatke s rješenjima." },
-  { id: 1002, title: "Fizika – Gibanje i sile", subject: "Fizika", grade: "2. razred", year: "2024/25", professor: "Perić", date: "2025-02-10", uploader: "admin", coins: 3, type: "pdf", likes: 15, downloads: 43, hot: false, desc: "Bilješke o Newtonovim zakonima, gibanju i silama." },
-  { id: 1003, title: "Kemija – Tablica elemenata", subject: "Kemija", grade: "1. razred", year: "2024/25", professor: "Marković", date: "2025-01-05", uploader: "admin", coins: 2, type: "img", likes: 42, downloads: 156, hot: true, desc: "Detaljna periodna tablica s elektronegativnošću i oksidacijskim stanjima." },
-  { id: 1004, title: "Povijest – Bilješke WW2", subject: "Povijest", grade: "4. razred", year: "2024/25", professor: "Kovač", date: "2025-03-01", uploader: "admin", coins: 4, type: "doc", likes: 8, downloads: 29, hot: false, desc: "Kronološki pregled Drugog svjetskog rata uz analizu uzroka i posljedica." },
-  { id: 1005, title: "Engleski – Grammar prezentacija", subject: "Engleski", grade: "2. razred", year: "2024/25", professor: "Babić", date: "2025-02-20", uploader: "admin", coins: 3, type: "ppt", likes: 19, downloads: 61, hot: false, desc: "PowerPoint prezentacija o engleskim vremenima s primjerima." },
-  { id: 1006, title: "Informatika – SQL skripta", subject: "Informatika", grade: "3. razred", year: "2024/25", professor: "Matić", date: "2025-03-15", uploader: "admin", coins: 6, type: "pdf", likes: 11, downloads: 38, hot: false, desc: "Kompletni vodič za SQL upite – SELECT, JOIN, GROUP BY i transakcije." },
-];
 
 // ========== TYPES ==========
 interface Material { id: number; title: string; subject: string; grade: string; year: string; professor: string; date: string; uploader: string; coins: number; type: string; likes: number; downloads: number; hot: boolean; desc: string; }
 interface User { nickname: string; isAdmin: boolean; coins: number; uploads: number; reputation: number; unlocked: number[]; grade: string; direction: string; }
 interface AccountData { password: string; grade: string; direction: string; coins: number; uploads: number; reputation: number; unlocked: number[]; }
+interface Report { id: number; materialId: number; materialTitle: string; reportedBy: string; reason: string; date: string; }
 
 // ========== LS HELPERS ==========
 function loadAccounts(): Record<string, AccountData> {
@@ -54,11 +58,15 @@ function saveAccounts(a: Record<string, AccountData>) { localStorage.setItem("sv
 function loadMaterials(): Material[] {
   try {
     const m = JSON.parse(localStorage.getItem("sv_materials") || "null");
-    if (!m || m.length === 0) { localStorage.setItem("sv_materials", JSON.stringify(SEED_MATERIALS)); return [...SEED_MATERIALS]; }
+    if (!m) { localStorage.setItem("sv_materials", JSON.stringify([])); return []; }
     return m;
-  } catch { return [...SEED_MATERIALS]; }
+  } catch { return []; }
 }
 function saveMaterials(m: Material[]) { localStorage.setItem("sv_materials", JSON.stringify(m)); }
+function loadReports(): Report[] {
+  try { return JSON.parse(localStorage.getItem("sv_reports") || "[]"); } catch { return []; }
+}
+function saveReports(r: Report[]) { localStorage.setItem("sv_reports", JSON.stringify(r)); }
 function loadSubjects(): string[] {
   try {
     const s = JSON.parse(localStorage.getItem("sv_subjects") || "null");
@@ -106,6 +114,7 @@ export default function App() {
   const [filterUnlocked, setFilterUnlocked] = useState(false);
   const [activeAdminTab, setActiveAdminTab] = useState("overview");
   const [unlockTarget, setUnlockTarget] = useState<Material | null>(null);
+  const [reportTarget, setReportTarget] = useState<Material | null>(null);
   const [uploadFile, setUploadFile] = useState<string | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [tick, setTick] = useState(0);
@@ -126,6 +135,12 @@ export default function App() {
   };
 
   useEffect(() => {
+    // Clear old seed data if present (version migration)
+    const dataVersion = localStorage.getItem("sv_data_version");
+    if (dataVersion !== "2") {
+      localStorage.removeItem("sv_materials");
+      localStorage.setItem("sv_data_version", "2");
+    }
     const nick = localStorage.getItem("sv_session");
     if (!nick) return;
     if (nick === ADMIN_NICKNAME) {
@@ -205,6 +220,17 @@ export default function App() {
     refresh();
   };
 
+  const doReport = (m: Material, reason: string) => {
+    if (!user || isAdmin()) return;
+    const reports = loadReports();
+    const alreadyReported = reports.some(r => r.materialId === m.id && r.reportedBy === user.nickname);
+    if (alreadyReported) { showToast("Već si prijavio ovaj materijal.", "info"); return; }
+    reports.push({ id: Date.now(), materialId: m.id, materialTitle: m.title, reportedBy: user.nickname, reason, date: new Date().toLocaleDateString("hr-HR") });
+    saveReports(reports);
+    setReportTarget(null);
+    showToast("Materijal prijavljen adminu. Hvala!", "success");
+  };
+
   const doUpload = (form: { subject: string; grade: string; year: string; professor: string; date: string; title: string; desc: string }) => {
     if (!form.title) { showToast("Upiši naslov materijala!", "error"); return; }
     if (!form.subject) { showToast("Odaberi predmet!", "error"); return; }
@@ -234,14 +260,14 @@ export default function App() {
 
   const renderCurrentPage = () => {
     switch (page) {
-      case "home": return <HomePage user={user!} materials={materials} isAdmin={isAdmin()} nav={nav} showToast={showToast} refresh={refresh} reloadUser={reloadUser} />;
-      case "explore": return <ExplorePage user={user!} materials={materials} isAdmin={isAdmin()} searchQuery={searchQuery} setSearchQuery={setSearchQuery} filterSubject={filterSubject} setFilterSubject={setFilterSubject} filterUnlocked={filterUnlocked} setFilterUnlocked={setFilterUnlocked} subjects={subjects} setUnlockTarget={setUnlockTarget} showToast={showToast} />;
+      case "home": return <HomePage user={user!} materials={materials} isAdmin={isAdmin()} nav={nav} showToast={showToast} refresh={refresh} reloadUser={reloadUser} setUnlockTarget={setUnlockTarget} setReportTarget={setReportTarget} />;
+      case "explore": return <ExplorePage user={user!} materials={materials} isAdmin={isAdmin()} searchQuery={searchQuery} setSearchQuery={setSearchQuery} filterSubject={filterSubject} setFilterSubject={setFilterSubject} filterUnlocked={filterUnlocked} setFilterUnlocked={setFilterUnlocked} subjects={subjects} setUnlockTarget={setUnlockTarget} setReportTarget={setReportTarget} showToast={showToast} />;
       case "upload": return <UploadPage subjects={subjects} settings={settings} uploadFile={uploadFile} setUploadFile={setUploadFile} fileInputRef={fileInputRef} onSubmit={doUpload} />;
       case "leaderboard": return <LeaderboardPage />;
       case "profile": return <ProfilePage user={user!} materials={materials} isAdmin={isAdmin()} showToast={showToast} refresh={refresh} reloadUser={reloadUser} />;
-      case "admin": return isAdmin() ? <AdminPage materials={materials} subjects={subjects} settings={settings} activeTab={activeAdminTab} setActiveTab={setActiveAdminTab} showToast={showToast} refresh={refresh} setSettings={setSettings} /> : <HomePage user={user!} materials={materials} isAdmin={isAdmin()} nav={nav} showToast={showToast} refresh={refresh} reloadUser={reloadUser} />;
-      case "docs": return isAdmin() ? <DocsPage /> : <HomePage user={user!} materials={materials} isAdmin={isAdmin()} nav={nav} showToast={showToast} refresh={refresh} reloadUser={reloadUser} />;
-      default: return <HomePage user={user!} materials={materials} isAdmin={isAdmin()} nav={nav} showToast={showToast} refresh={refresh} reloadUser={reloadUser} />;
+      case "admin": return isAdmin() ? <AdminPage materials={materials} subjects={subjects} settings={settings} activeTab={activeAdminTab} setActiveTab={setActiveAdminTab} showToast={showToast} refresh={refresh} setSettings={setSettings} /> : <HomePage user={user!} materials={materials} isAdmin={isAdmin()} nav={nav} showToast={showToast} refresh={refresh} reloadUser={reloadUser} setUnlockTarget={setUnlockTarget} setReportTarget={setReportTarget} />;
+      case "docs": return isAdmin() ? <DocsPage /> : <HomePage user={user!} materials={materials} isAdmin={isAdmin()} nav={nav} showToast={showToast} refresh={refresh} reloadUser={reloadUser} setUnlockTarget={setUnlockTarget} setReportTarget={setReportTarget} />;
+      default: return <HomePage user={user!} materials={materials} isAdmin={isAdmin()} nav={nav} showToast={showToast} refresh={refresh} reloadUser={reloadUser} setUnlockTarget={setUnlockTarget} setReportTarget={setReportTarget} />;
     }
   };
 
@@ -255,6 +281,9 @@ export default function App() {
       </main>
       {unlockTarget && (
         <UnlockModal material={unlockTarget} user={user!} onConfirm={() => doUnlock(unlockTarget)} onCancel={() => setUnlockTarget(null)} />
+      )}
+      {reportTarget && !isAdmin() && (
+        <ReportModal material={reportTarget} onConfirm={(reason) => doReport(reportTarget, reason)} onCancel={() => setReportTarget(null)} />
       )}
       <div id="toast-container">
         {toasts.map(t => (
@@ -382,7 +411,7 @@ function LoginPage({ mode, setMode, error, onLogin, onRegister }: any) {
 }
 
 // ========== HOME PAGE ==========
-function HomePage({ user, materials, isAdmin, nav, showToast, refresh, reloadUser }: any) {
+function HomePage({ user, materials, isAdmin, nav, showToast, refresh, reloadUser, setUnlockTarget, setReportTarget }: any) {
   const lastClaim = localStorage.getItem("sv_last_claim");
   const today = new Date().toDateString();
   const claimed = lastClaim === today;
@@ -420,7 +449,7 @@ function HomePage({ user, materials, isAdmin, nav, showToast, refresh, reloadUse
       </div>
       <div className="stats-row">
         {[
-          { icon: "📚", val: materials.length, label: "Ukupno gradivo", delta: `+${Math.min(materials.length, 3)} ovaj tjedan`, color: "rgba(79,142,247,0.12)" },
+          { icon: "📚", val: materials.length, label: "Ukupno gradivo", delta: "sva dostupna gradiva", color: "rgba(79,142,247,0.12)" },
           { icon: "📤", val: isAdmin ? "—" : (user.uploads || 0), label: "Moji uploadi", delta: "tvoji materijali", color: "rgba(16,185,129,0.12)", deltaC: "var(--text2)" },
           { icon: "🪙", val: isAdmin ? "∞" : (user.coins || 0), label: "Moji coini", delta: "virtualna valuta", color: "rgba(245,158,11,0.12)" },
           { icon: "🔓", val: isAdmin ? "∞" : unlocked, label: "Otključano", delta: "materijala", color: "rgba(124,58,237,0.12)", deltaC: "var(--text2)" },
@@ -437,34 +466,38 @@ function HomePage({ user, materials, isAdmin, nav, showToast, refresh, reloadUse
         <div className="section-title">🔥 Trending materijali</div>
         <span className="section-link" onClick={() => nav("explore")}>Vidi sve →</span>
       </div>
-      <div className="trending-grid">
-        {trending.map((m: Material, i: number) => (
-          <div key={m.id} className="trending-card">
-            <div className="trending-rank" style={{ color: rankColors[i] }}>{rankLabels[i]}</div>
-            <div className="file-icon" style={{ background: TYPE_COLORS[m.type] + "22", color: TYPE_COLORS[m.type] }}>{TYPE_EMOJIS[m.type]}</div>
-            <div className="trending-title" style={{ marginTop: 8 }}>{m.title}</div>
-            <div className="trending-sub">{m.subject} • {m.grade}</div>
-            <div className="trending-footer">
-              <span>❤️ {m.likes}</span>
-              <span>📥 {m.downloads}</span>
-              <span style={{ marginLeft: "auto", color: "var(--gold)" }}>🪙 {m.coins}</span>
-            </div>
-          </div>
-        ))}
-      </div>
+      {trending.length === 0
+        ? <div className="empty-state"><div className="empty-state-emoji">📭</div><div className="empty-state-title">Još nema materijala</div><div>Budi prvi koji objavljuje gradivo!</div></div>
+        : <div className="trending-grid">
+            {trending.map((m: Material, i: number) => (
+              <div key={m.id} className="trending-card">
+                <div className="trending-rank" style={{ color: rankColors[i] }}>{rankLabels[i]}</div>
+                <div className="file-icon" style={{ background: TYPE_COLORS[m.type] + "22", color: TYPE_COLORS[m.type] }}>{TYPE_EMOJIS[m.type]}</div>
+                <div className="trending-title" style={{ marginTop: 8 }}>{m.title}</div>
+                <div className="trending-sub">{m.subject} • {m.grade}</div>
+                <div className="trending-footer">
+                  <span>❤️ {m.likes}</span>
+                  <span>📥 {m.downloads}</span>
+                  <span style={{ marginLeft: "auto", color: "var(--gold)" }}>🪙 {m.coins}</span>
+                </div>
+              </div>
+            ))}
+          </div>}
       <div className="section-header">
         <div className="section-title">⏰ Nedavno objavljeno</div>
         <span className="section-link" onClick={() => nav("explore")}>Vidi sve →</span>
       </div>
-      <div className="materials-grid">
-        {recent.map((m: Material) => <MaterialCard key={m.id} m={m} user={user} isAdmin={isAdmin} onUnlock={() => {}} showToast={showToast} />)}
-      </div>
+      {recent.length === 0
+        ? <div className="empty-state"><div className="empty-state-emoji">📂</div><div className="empty-state-title">Još nema objavljenih materijala</div><div>Uploadaj gradivo i pomaži drugima!</div></div>
+        : <div className="materials-grid">
+            {recent.map((m: Material) => <MaterialCard key={m.id} m={m} user={user} isAdmin={isAdmin} onUnlock={setUnlockTarget} onReport={setReportTarget} showToast={showToast} />)}
+          </div>}
     </div>
   );
 }
 
 // ========== MATERIAL CARD ==========
-function MaterialCard({ m, user, isAdmin, onUnlock, showToast }: { m: Material; user: User; isAdmin: boolean; onUnlock: (m: Material) => void; showToast: (msg: string, type?: string) => void }) {
+function MaterialCard({ m, user, isAdmin, onUnlock, onReport, showToast }: { m: Material; user: User; isAdmin: boolean; onUnlock: (m: Material) => void; onReport?: (m: Material) => void; showToast: (msg: string, type?: string) => void }) {
   const unlocked = isAdmin || (user.unlocked || []).includes(m.id);
   const sc = getSubjectColor(m.subject);
   return (
@@ -488,16 +521,21 @@ function MaterialCard({ m, user, isAdmin, onUnlock, showToast }: { m: Material; 
           <span className="material-stat-item">❤️ {m.likes}</span>
           <span className="material-stat-item">📥 {m.downloads}</span>
         </div>
-        {unlocked
-          ? <button className="btn btn-green btn-sm" onClick={() => showToast("Preuzimanje započeto! (simulirano)", "success")}>✓ Preuzmi</button>
-          : <button className="btn btn-primary btn-sm" onClick={() => onUnlock(m)}>🔒 {m.coins} 🪙 Otključaj</button>}
+        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          {!isAdmin && onReport && (
+            <button className="btn btn-sm" style={{ background: "rgba(239,68,68,0.1)", color: "#ef4444", border: "1px solid rgba(239,68,68,0.25)" }} onClick={() => onReport(m)} title="Prijavi sadržaj">🚩</button>
+          )}
+          {unlocked
+            ? <button className="btn btn-green btn-sm" onClick={() => showToast("Preuzimanje započeto! (simulirano)", "success")}>✓ Preuzmi</button>
+            : <button className="btn btn-primary btn-sm" onClick={() => onUnlock(m)}>🔒 {m.coins} 🪙 Otključaj</button>}
+        </div>
       </div>
     </div>
   );
 }
 
 // ========== EXPLORE PAGE ==========
-function ExplorePage({ user, materials, isAdmin, searchQuery, setSearchQuery, filterSubject, setFilterSubject, filterUnlocked, setFilterUnlocked, subjects, setUnlockTarget, showToast }: any) {
+function ExplorePage({ user, materials, isAdmin, searchQuery, setSearchQuery, filterSubject, setFilterSubject, filterUnlocked, setFilterUnlocked, subjects, setUnlockTarget, setReportTarget, showToast }: any) {
   let filtered = [...materials];
   const q = searchQuery.toLowerCase();
   if (q) filtered = filtered.filter((m: Material) => m.title.toLowerCase().includes(q) || m.subject.toLowerCase().includes(q) || (m.desc || "").toLowerCase().includes(q));
@@ -527,7 +565,7 @@ function ExplorePage({ user, materials, isAdmin, searchQuery, setSearchQuery, fi
       </div>
       {filtered.length === 0
         ? <div className="empty-state"><div className="empty-state-emoji">📭</div><div className="empty-state-title">Nema pronađenih materijala</div><div>Pokušaj s drugim pojmom ili filtrom</div></div>
-        : <div className="materials-grid">{filtered.map((m: Material) => <MaterialCard key={m.id} m={m} user={user} isAdmin={isAdmin} onUnlock={setUnlockTarget} showToast={showToast} />)}</div>}
+        : <div className="materials-grid">{filtered.map((m: Material) => <MaterialCard key={m.id} m={m} user={user} isAdmin={isAdmin} onUnlock={setUnlockTarget} onReport={setReportTarget} showToast={showToast} />)}</div>}
     </div>
   );
 }
@@ -794,6 +832,7 @@ function ProfilePage({ user, materials, isAdmin, showToast, refresh, reloadUser 
 // ========== ADMIN PAGE ==========
 function AdminPage({ materials, subjects, settings, activeTab, setActiveTab, showToast, refresh, setSettings }: any) {
   const accounts = loadAccounts();
+  const reports = loadReports();
   const totalCoins = Object.values(accounts).reduce((s: number, a: any) => s + (a.coins || 0), 0);
   const priceRef = useRef<HTMLInputElement>(null);
   const yearRef = useRef<HTMLInputElement>(null);
@@ -868,17 +907,50 @@ function AdminPage({ materials, subjects, settings, activeTab, setActiveTab, sho
         return (
           <>
             <div className="admin-stats">
-              {[["Ukupno korisnika", Object.keys(accounts).length, "var(--text)"], ["Ukupno materijala", materials.length, "var(--text)"], ["Coini u cirkulaciji", totalCoins, "var(--gold)"]].map(([l, v, c]) => (
+              {[["Ukupno korisnika", Object.keys(accounts).length, "var(--text)"], ["Ukupno materijala", materials.length, "var(--text)"], ["Coini u cirkulaciji", totalCoins, "var(--gold)"], ["Aktivne prijave", reports.length, reports.length > 0 ? "#ef4444" : "var(--text)"]].map(([l, v, c]) => (
                 <div key={String(l)} className="admin-stat">
                   <div className="admin-stat-label">{l}</div>
                   <div className="admin-stat-value" style={{ color: String(c) }}>{v}</div>
                 </div>
               ))}
             </div>
-            <div className="settings-title" style={{ fontFamily: "var(--font-head)", fontWeight: 700, marginBottom: 12 }}>📋 Reportovi</div>
-            {[{ type: "SPAM", text: "Korisnik prijavio dupliran materijal u kategoriji Matematika" }, { type: "SADRŽAJ", text: "Materijal ne odgovara opisanom predmetu" }, { type: "TEHNIČKO", text: "Datoteka se ne može preuzeti – korupcija podataka" }].map((r, i) => (
-              <div key={i} className="report-item"><span className="report-type">{r.type}</span><span className="report-text">{r.text}</span></div>
-            ))}
+            <div className="settings-title" style={{ fontFamily: "var(--font-head)", fontWeight: 700, marginBottom: 12 }}>📋 Prijave korisnika {reports.length > 0 && <span style={{ background: "#ef444422", color: "#ef4444", borderRadius: 6, padding: "2px 8px", fontSize: 13, marginLeft: 8 }}>{reports.length}</span>}</div>
+            {reports.length === 0
+              ? <div className="empty-state" style={{ padding: "32px 0" }}><div className="empty-state-emoji">✅</div><div className="empty-state-title">Nema aktivnih prijava</div></div>
+              : reports.map((r: Report) => {
+                  const mat = materials.find((m: Material) => m.id === r.materialId);
+                  return (
+                    <div key={r.id} className="report-item" style={{ flexDirection: "column", alignItems: "flex-start", gap: 10 }}>
+                      <div style={{ display: "flex", width: "100%", justifyContent: "space-between", alignItems: "flex-start" }}>
+                        <div>
+                          <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 4 }}>
+                            <span className="report-type">PRIJAVA</span>
+                            <span style={{ color: "var(--text2)", fontSize: 13 }}>{r.date}</span>
+                          </div>
+                          <div style={{ fontWeight: 600, marginBottom: 3 }}>📄 {r.materialTitle}</div>
+                          <div style={{ color: "var(--text2)", fontSize: 14 }}>Prijavio: <b>{r.reportedBy}</b> · Razlog: {r.reason}</div>
+                          {!mat && <div style={{ color: "#f59e0b", fontSize: 13, marginTop: 4 }}>⚠️ Materijal je već obrisan</div>}
+                        </div>
+                        <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
+                          {mat && (
+                            <button className="btn btn-danger btn-sm" onClick={() => {
+                              if (!confirm(`Obrisati materijal "${mat.title}" i prijavu?`)) return;
+                              saveMaterials(loadMaterials().filter((m: Material) => m.id !== r.materialId));
+                              saveReports(loadReports().filter((rep: Report) => rep.id !== r.id));
+                              showToast("Materijal obrisan, prijava zatvorena.", "success");
+                              refresh();
+                            }}>🗑️ Obriši sadržaj</button>
+                          )}
+                          <button className="btn btn-secondary btn-sm" onClick={() => {
+                            saveReports(loadReports().filter((rep: Report) => rep.id !== r.id));
+                            showToast("Prijava odbačena.", "success");
+                            refresh();
+                          }}>✕ Odbaci</button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
           </>
         );
       case "users":
@@ -964,6 +1036,8 @@ function AdminPage({ materials, subjects, settings, activeTab, setActiveTab, sho
             </div>
           </div>
         );
+      default:
+        return null;
     }
   };
 
@@ -1038,6 +1112,39 @@ function UnlockModal({ material, user, onConfirm, onCancel }: { material: Materi
         <div className="modal-actions">
           <button className="btn btn-secondary" onClick={onCancel}>Odustani</button>
           <button className="btn btn-primary" onClick={onConfirm}>✓ Otključaj</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ========== REPORT MODAL ==========
+function ReportModal({ material, onConfirm, onCancel }: { material: Material; onConfirm: (reason: string) => void; onCancel: () => void }) {
+  const reasons = [
+    "Materijal nije ono što je opisano",
+    "Duplikat / već postoji",
+    "Neprimjeren sadržaj",
+    "Krivo razvrstan (pogrešan predmet/razred)",
+    "Ostalo",
+  ];
+  const [selected, setSelected] = useState(reasons[0]);
+  return (
+    <div className="modal-overlay" onClick={e => { if (e.target === e.currentTarget) onCancel(); }}>
+      <div className="modal-card">
+        <div className="modal-title">🚩 Prijavi sadržaj</div>
+        <div className="modal-desc" style={{ marginBottom: 16 }}>
+          Prijaviš materijal: <strong>{material.title}</strong><br />
+          <span style={{ color: "var(--text2)", fontSize: 14 }}>Admin će pregledati prijavu i odlučiti o akciji.</span>
+        </div>
+        <div className="form-group">
+          <label className="form-label">Razlog prijave</label>
+          <select className="form-select" value={selected} onChange={e => setSelected(e.target.value)}>
+            {reasons.map(r => <option key={r} value={r}>{r}</option>)}
+          </select>
+        </div>
+        <div className="modal-actions">
+          <button className="btn btn-secondary" onClick={onCancel}>Odustani</button>
+          <button className="btn btn-danger" onClick={() => onConfirm(selected)}>🚩 Pošalji prijavu</button>
         </div>
       </div>
     </div>
