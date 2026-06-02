@@ -1,0 +1,1045 @@
+import { useEffect, useRef, useState } from "react";
+
+// ========== CONSTANTS ==========
+const ADMIN_NICKNAME = "studyvault";
+const ADMIN_PASSWORD = "admin123";
+
+const GRADE_OPTIONS = ["1. razred", "2. razred", "3. razred", "4. razred", "Profesor"];
+const DEFAULT_SUBJECTS = ["Matematika", "Fizika", "Kemija", "Hrvatski", "Engleski", "Informatika", "Povijest", "Geografija", "Biologija"];
+
+const TYPE_COLORS: Record<string, string> = {
+  pdf: "#ef4444", doc: "#3b82f6", ppt: "#f97316",
+  img: "#8b5cf6", vid: "#06b6d4", zip: "#6b7280"
+};
+const TYPE_EMOJIS: Record<string, string> = {
+  pdf: "📄", doc: "📝", ppt: "📊", img: "🖼️", vid: "🎬", zip: "📦"
+};
+const SUBJECT_COLORS: Record<string, string> = {
+  "Matematika": "#3b82f6", "Fizika": "#8b5cf6", "Kemija": "#10b981",
+  "Hrvatski": "#f59e0b", "Engleski": "#ef4444", "Informatika": "#06b6d4",
+  "Povijest": "#f97316", "Geografija": "#84cc16", "Biologija": "#ec4899"
+};
+const AVATAR_GRADIENTS = [
+  ["#4f8ef7","#7c3aed"], ["#10b981","#3b82f6"], ["#f59e0b","#ef4444"],
+  ["#8b5cf6","#ec4899"], ["#06b6d4","#10b981"], ["#f97316","#f59e0b"],
+  ["#ef4444","#8b5cf6"], ["#84cc16","#06b6d4"], ["#ec4899","#f97316"]
+];
+const ACHIEVEMENTS = [
+  { id: "first_upload", emoji: "🌟", name: "First Upload", desc: "Objavi prvo gradivo" },
+  { id: "knowledge_seeker", emoji: "📚", name: "Knowledge Seeker", desc: "Otključaj 5 materijala" },
+  { id: "hot_uploader", emoji: "🔥", name: "Hot Uploader", desc: "Dobij 100 downloada" },
+  { id: "coin_master", emoji: "💎", name: "Coin Master", desc: "Skupi 500 coina" },
+  { id: "top3", emoji: "🏆", name: "Top 3", desc: "Uđi u top 3 na ljestvici" },
+  { id: "scholar", emoji: "📖", name: "Scholar", desc: "Otključaj 20 materijala" },
+];
+const SEED_MATERIALS = [
+  { id: 1001, title: "Matematika – Integrali skripta", subject: "Matematika", grade: "3. razred", year: "2024/25", professor: "Horvat", date: "2025-01-20", uploader: "admin", coins: 5, type: "pdf", likes: 24, downloads: 87, hot: true, desc: "Kompletna skripta za ispravak iz integrala. Sadrži teoriju, primjere i zadatke s rješenjima." },
+  { id: 1002, title: "Fizika – Gibanje i sile", subject: "Fizika", grade: "2. razred", year: "2024/25", professor: "Perić", date: "2025-02-10", uploader: "admin", coins: 3, type: "pdf", likes: 15, downloads: 43, hot: false, desc: "Bilješke o Newtonovim zakonima, gibanju i silama." },
+  { id: 1003, title: "Kemija – Tablica elemenata", subject: "Kemija", grade: "1. razred", year: "2024/25", professor: "Marković", date: "2025-01-05", uploader: "admin", coins: 2, type: "img", likes: 42, downloads: 156, hot: true, desc: "Detaljna periodna tablica s elektronegativnošću i oksidacijskim stanjima." },
+  { id: 1004, title: "Povijest – Bilješke WW2", subject: "Povijest", grade: "4. razred", year: "2024/25", professor: "Kovač", date: "2025-03-01", uploader: "admin", coins: 4, type: "doc", likes: 8, downloads: 29, hot: false, desc: "Kronološki pregled Drugog svjetskog rata uz analizu uzroka i posljedica." },
+  { id: 1005, title: "Engleski – Grammar prezentacija", subject: "Engleski", grade: "2. razred", year: "2024/25", professor: "Babić", date: "2025-02-20", uploader: "admin", coins: 3, type: "ppt", likes: 19, downloads: 61, hot: false, desc: "PowerPoint prezentacija o engleskim vremenima s primjerima." },
+  { id: 1006, title: "Informatika – SQL skripta", subject: "Informatika", grade: "3. razred", year: "2024/25", professor: "Matić", date: "2025-03-15", uploader: "admin", coins: 6, type: "pdf", likes: 11, downloads: 38, hot: false, desc: "Kompletni vodič za SQL upite – SELECT, JOIN, GROUP BY i transakcije." },
+];
+
+// ========== TYPES ==========
+interface Material { id: number; title: string; subject: string; grade: string; year: string; professor: string; date: string; uploader: string; coins: number; type: string; likes: number; downloads: number; hot: boolean; desc: string; }
+interface User { nickname: string; isAdmin: boolean; coins: number; uploads: number; reputation: number; unlocked: number[]; grade: string; direction: string; }
+interface AccountData { password: string; grade: string; direction: string; coins: number; uploads: number; reputation: number; unlocked: number[]; }
+
+// ========== LS HELPERS ==========
+function loadAccounts(): Record<string, AccountData> {
+  try { return JSON.parse(localStorage.getItem("sv_accounts") || "{}"); } catch { return {}; }
+}
+function saveAccounts(a: Record<string, AccountData>) { localStorage.setItem("sv_accounts", JSON.stringify(a)); }
+function loadMaterials(): Material[] {
+  try {
+    const m = JSON.parse(localStorage.getItem("sv_materials") || "null");
+    if (!m || m.length === 0) { localStorage.setItem("sv_materials", JSON.stringify(SEED_MATERIALS)); return [...SEED_MATERIALS]; }
+    return m;
+  } catch { return [...SEED_MATERIALS]; }
+}
+function saveMaterials(m: Material[]) { localStorage.setItem("sv_materials", JSON.stringify(m)); }
+function loadSubjects(): string[] {
+  try {
+    const s = JSON.parse(localStorage.getItem("sv_subjects") || "null");
+    if (!s) { localStorage.setItem("sv_subjects", JSON.stringify(DEFAULT_SUBJECTS)); return [...DEFAULT_SUBJECTS]; }
+    return s;
+  } catch { return [...DEFAULT_SUBJECTS]; }
+}
+function saveSubjects(s: string[]) { localStorage.setItem("sv_subjects", JSON.stringify(s)); }
+function loadSettings(): { defaultPrice: number; currentYear: string } {
+  try {
+    const s = JSON.parse(localStorage.getItem("sv_settings") || "null");
+    if (!s) { const def = { defaultPrice: 5, currentYear: "2024/25" }; localStorage.setItem("sv_settings", JSON.stringify(def)); return def; }
+    return s;
+  } catch { return { defaultPrice: 5, currentYear: "2024/25" }; }
+}
+function saveSettings(s: { defaultPrice: number; currentYear: string }) { localStorage.setItem("sv_settings", JSON.stringify(s)); }
+
+// ========== UTILS ==========
+function getGrad(name: string): string {
+  let hash = 0;
+  for (let i = 0; i < name.length; i++) hash = name.charCodeAt(i) + ((hash << 5) - hash);
+  const idx = Math.abs(hash) % AVATAR_GRADIENTS.length;
+  const [c1, c2] = AVATAR_GRADIENTS[idx];
+  return `linear-gradient(135deg, ${c1}, ${c2})`;
+}
+function getInitials(name: string): string { return name.slice(0, 2).toUpperCase(); }
+function getSubjectColor(s: string): string { return SUBJECT_COLORS[s] || "#8892a4"; }
+
+// ========== TOAST ==========
+interface Toast { id: number; msg: string; type: string; }
+let toastCounter = 0;
+
+// ========== MAIN APP ==========
+export default function App() {
+  const [authed, setAuthed] = useState(false);
+  const [user, setUser] = useState<User | null>(null);
+  const [page, setPage] = useState("home");
+  const [loginMode, setLoginMode] = useState<"login"|"register">("login");
+  const [loginError, setLoginError] = useState("");
+  const [materials, setMaterials] = useState<Material[]>([]);
+  const [subjects, setSubjects] = useState<string[]>([]);
+  const [settings, setSettings] = useState(loadSettings());
+  const [searchQuery, setSearchQuery] = useState("");
+  const [filterSubject, setFilterSubject] = useState("Svi");
+  const [filterUnlocked, setFilterUnlocked] = useState(false);
+  const [activeAdminTab, setActiveAdminTab] = useState("overview");
+  const [unlockTarget, setUnlockTarget] = useState<Material | null>(null);
+  const [uploadFile, setUploadFile] = useState<string | null>(null);
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const [tick, setTick] = useState(0);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const showToast = (msg: string, type = "success") => {
+    const id = ++toastCounter;
+    setToasts(prev => [...prev, { id, msg, type }]);
+    setTimeout(() => setToasts(prev => prev.filter(t => t.id !== id)), 3300);
+  };
+
+  const refresh = () => setTick(t => t + 1);
+
+  const reloadUser = (nick: string) => {
+    if (nick === ADMIN_NICKNAME) return;
+    const accounts = loadAccounts();
+    if (accounts[nick]) setUser({ nickname: nick, isAdmin: false, ...accounts[nick] });
+  };
+
+  useEffect(() => {
+    const nick = localStorage.getItem("sv_session");
+    if (!nick) return;
+    if (nick === ADMIN_NICKNAME) {
+      setAuthed(true);
+      setUser({ nickname: ADMIN_NICKNAME, isAdmin: true, coins: 999, uploads: 0, reputation: 500, unlocked: [], grade: "Admin", direction: "Admin" });
+      return;
+    }
+    const accounts = loadAccounts();
+    if (accounts[nick]) {
+      setAuthed(true);
+      setUser({ nickname: nick, isAdmin: false, ...accounts[nick] });
+    }
+  }, []);
+
+  useEffect(() => {
+    setMaterials(loadMaterials());
+    setSubjects(loadSubjects());
+    setSettings(loadSettings());
+  }, [tick, authed, page]);
+
+  const isAdmin = () => user?.isAdmin === true;
+  const nav = (p: string) => { setPage(p); window.scrollTo(0, 0); };
+
+  // ===== AUTH HANDLERS =====
+  const doLogin = (nick: string, pass: string) => {
+    if (!nick || !pass) { setLoginError("Upiši nickname i lozinku."); return; }
+    if (nick === ADMIN_NICKNAME && pass === ADMIN_PASSWORD) {
+      localStorage.setItem("sv_session", ADMIN_NICKNAME);
+      setAuthed(true);
+      setUser({ nickname: ADMIN_NICKNAME, isAdmin: true, coins: 999, uploads: 0, reputation: 500, unlocked: [], grade: "Admin", direction: "Admin" });
+      setLoginError(""); setPage("home"); showToast("Dobrodošao, Admin! 👑", "success"); return;
+    }
+    const accounts = loadAccounts();
+    if (!accounts[nick] || accounts[nick].password !== pass) { setLoginError("Pogrešan nickname ili lozinka."); return; }
+    localStorage.setItem("sv_session", nick);
+    setAuthed(true);
+    setUser({ nickname: nick, isAdmin: false, ...accounts[nick] });
+    setLoginError(""); setPage("home"); showToast(`Dobrodošao, ${nick}! 🎉`, "success");
+  };
+
+  const doRegister = (nick: string, pass: string, pass2: string, grade: string) => {
+    if (!nick || nick.length < 3) { setLoginError("Nickname mora imati min. 3 znaka."); return; }
+    if (nick.toLowerCase() === ADMIN_NICKNAME) { setLoginError("Taj nickname nije dostupan."); return; }
+    if (!pass || pass.length < 4) { setLoginError("Lozinka mora imati min. 4 znaka."); return; }
+    if (pass !== pass2) { setLoginError("Lozinke se ne podudaraju."); return; }
+    const accounts = loadAccounts();
+    if (accounts[nick]) { setLoginError("Nickname je već zauzet."); return; }
+    accounts[nick] = { password: pass, grade: grade || "1. razred", direction: "Učenik", coins: 50, uploads: 0, reputation: 0, unlocked: [] };
+    saveAccounts(accounts);
+    localStorage.setItem("sv_session", nick);
+    setAuthed(true);
+    setUser({ nickname: nick, isAdmin: false, ...accounts[nick] });
+    setLoginError(""); setPage("home"); showToast("Registracija uspješna! Dobivaš +50 🪙", "success");
+  };
+
+  const doLogout = () => {
+    localStorage.removeItem("sv_session");
+    setAuthed(false); setUser(null); setPage("home"); setLoginMode("login"); setLoginError("");
+  };
+
+  const doUnlock = (m: Material) => {
+    if (!user || isAdmin()) return;
+    if ((user.unlocked || []).includes(m.id)) { showToast("Materijal je već otključan!", "info"); return; }
+    if (user.coins < m.coins) { showToast("Nemaš dovoljno coina!", "error"); return; }
+    const accounts = loadAccounts();
+    const nick = user.nickname;
+    accounts[nick].coins -= m.coins;
+    if (!accounts[nick].unlocked) accounts[nick].unlocked = [];
+    accounts[nick].unlocked.push(m.id);
+    saveAccounts(accounts);
+    const mats = loadMaterials();
+    const idx = mats.findIndex(x => x.id === m.id);
+    if (idx !== -1) { mats[idx].downloads++; saveMaterials(mats); }
+    setUnlockTarget(null);
+    reloadUser(nick);
+    showToast(`Materijal otključan! Potrošeno -${m.coins} 🪙`, "success");
+    refresh();
+  };
+
+  const doUpload = (form: { subject: string; grade: string; year: string; professor: string; date: string; title: string; desc: string }) => {
+    if (!form.title) { showToast("Upiši naslov materijala!", "error"); return; }
+    if (!form.subject) { showToast("Odaberi predmet!", "error"); return; }
+    if (!form.grade) { showToast("Odaberi razred!", "error"); return; }
+    const ext = (uploadFile || "").split(".").pop()?.toLowerCase() || "pdf";
+    const typeMap: Record<string, string> = { pdf:"pdf", doc:"doc", docx:"doc", ppt:"ppt", pptx:"ppt", jpg:"img", jpeg:"img", png:"img", gif:"img", mp4:"vid", zip:"zip" };
+    const type = typeMap[ext] || "pdf";
+    const mats = loadMaterials();
+    mats.push({ id: Date.now(), ...form, year: form.year || settings.currentYear, uploader: user?.nickname || "", coins: settings.defaultPrice, type, likes: 0, downloads: 0, hot: false });
+    saveMaterials(mats);
+    if (!isAdmin() && user) {
+      const accounts = loadAccounts();
+      const nick = user.nickname;
+      accounts[nick].coins = (accounts[nick].coins || 0) + 10;
+      accounts[nick].uploads = (accounts[nick].uploads || 0) + 1;
+      accounts[nick].reputation = (accounts[nick].reputation || 0) + 20;
+      saveAccounts(accounts);
+      reloadUser(nick);
+    }
+    setUploadFile(null);
+    setPage("home");
+    showToast("Gradivo objavljeno! Zarađeno +10 🪙", "success");
+    refresh();
+  };
+
+  if (!authed) return <LoginPage mode={loginMode} setMode={setLoginMode} error={loginError} onLogin={doLogin} onRegister={doRegister} />;
+
+  const renderCurrentPage = () => {
+    switch (page) {
+      case "home": return <HomePage user={user!} materials={materials} isAdmin={isAdmin()} nav={nav} showToast={showToast} refresh={refresh} reloadUser={reloadUser} />;
+      case "explore": return <ExplorePage user={user!} materials={materials} isAdmin={isAdmin()} searchQuery={searchQuery} setSearchQuery={setSearchQuery} filterSubject={filterSubject} setFilterSubject={setFilterSubject} filterUnlocked={filterUnlocked} setFilterUnlocked={setFilterUnlocked} subjects={subjects} setUnlockTarget={setUnlockTarget} showToast={showToast} />;
+      case "upload": return <UploadPage subjects={subjects} settings={settings} uploadFile={uploadFile} setUploadFile={setUploadFile} fileInputRef={fileInputRef} onSubmit={doUpload} />;
+      case "leaderboard": return <LeaderboardPage />;
+      case "profile": return <ProfilePage user={user!} materials={materials} isAdmin={isAdmin()} showToast={showToast} refresh={refresh} reloadUser={reloadUser} />;
+      case "admin": return isAdmin() ? <AdminPage materials={materials} subjects={subjects} settings={settings} activeTab={activeAdminTab} setActiveTab={setActiveAdminTab} showToast={showToast} refresh={refresh} setSettings={setSettings} /> : <HomePage user={user!} materials={materials} isAdmin={isAdmin()} nav={nav} showToast={showToast} refresh={refresh} reloadUser={reloadUser} />;
+      case "docs": return isAdmin() ? <DocsPage /> : <HomePage user={user!} materials={materials} isAdmin={isAdmin()} nav={nav} showToast={showToast} refresh={refresh} reloadUser={reloadUser} />;
+      default: return <HomePage user={user!} materials={materials} isAdmin={isAdmin()} nav={nav} showToast={showToast} refresh={refresh} reloadUser={reloadUser} />;
+    }
+  };
+
+  return (
+    <div id="app">
+      <Sidebar user={user!} page={page} nav={nav} isAdmin={isAdmin()} onLogout={doLogout} />
+      <main id="main">
+        <div className="page-anim" key={page}>
+          {renderCurrentPage()}
+        </div>
+      </main>
+      {unlockTarget && (
+        <UnlockModal material={unlockTarget} user={user!} onConfirm={() => doUnlock(unlockTarget)} onCancel={() => setUnlockTarget(null)} />
+      )}
+      <div id="toast-container">
+        {toasts.map(t => (
+          <div key={t.id} className={`toast ${t.type}`}>
+            <span className="toast-icon">{t.type === "success" ? "✅" : t.type === "error" ? "❌" : "ℹ️"}</span>
+            <span>{t.msg}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ========== SIDEBAR ==========
+function Sidebar({ user, page, nav, isAdmin, onLogout }: { user: User; page: string; nav: (p: string) => void; isAdmin: boolean; onLogout: () => void }) {
+  const navItems = [
+    { p: "home", icon: "🏠", label: "Početna" },
+    { p: "explore", icon: "🔍", label: "Istraži" },
+    { p: "upload", icon: "📤", label: "Upload", badge: "+10🪙" },
+    { p: "leaderboard", icon: "🏆", label: "Ljestvica" },
+  ];
+  const personalItems = [
+    { p: "profile", icon: "👤", label: "Profil" },
+    ...(isAdmin ? [{ p: "admin", icon: "🛡️", label: "Admin panel" }, { p: "docs", icon: "📖", label: "Dokumentacija" }] : []),
+  ];
+  return (
+    <div id="sidebar">
+      <div className="sidebar-logo">
+        <div className="logo-icon">✨</div>
+        <div className="logo-text">Study<span>Vault</span></div>
+      </div>
+      <nav className="sidebar-nav">
+        <div className="nav-group-label">Menu</div>
+        {navItems.map(item => (
+          <div key={item.p} className={`nav-item${page === item.p ? " active" : ""}`} onClick={() => nav(item.p)}>
+            <span>{item.icon}</span>
+            <span>{item.label}</span>
+            {item.badge && <span className="nav-badge">{item.badge}</span>}
+          </div>
+        ))}
+        <div className="nav-group-label" style={{ marginTop: 8 }}>Osobno</div>
+        {personalItems.map(item => (
+          <div key={item.p} className={`nav-item${page === item.p ? " active" : ""}`} onClick={() => nav(item.p)}>
+            <span>{item.icon}</span>
+            <span>{item.label}</span>
+          </div>
+        ))}
+      </nav>
+      <div className="sidebar-footer">
+        <div className="user-chip" onClick={() => nav("profile")}>
+          <div className="avatar avatar-sm" style={{ background: getGrad(user.nickname) }}>{getInitials(user.nickname)}</div>
+          <div className="user-chip-info">
+            <div className="user-chip-name">{user.nickname}</div>
+            <div className="user-chip-coins">🪙 {isAdmin ? "∞" : user.coins} coina</div>
+          </div>
+        </div>
+        <button className="logout-btn" onClick={onLogout}>🚪 Odjava</button>
+      </div>
+    </div>
+  );
+}
+
+// ========== LOGIN PAGE ==========
+function LoginPage({ mode, setMode, error, onLogin, onRegister }: any) {
+  const nickRef = useRef<HTMLInputElement>(null);
+  const passRef = useRef<HTMLInputElement>(null);
+  const rNickRef = useRef<HTMLInputElement>(null);
+  const rPassRef = useRef<HTMLInputElement>(null);
+  const rPass2Ref = useRef<HTMLInputElement>(null);
+  const rGradeRef = useRef<HTMLSelectElement>(null);
+
+  return (
+    <div id="auth-page">
+      <div className="auth-blob auth-blob-1" />
+      <div className="auth-blob auth-blob-2" />
+      <div className="auth-card">
+        <div className="auth-logo">
+          <div className="auth-logo-icon">✨</div>
+          <div className="auth-title">Study<span>Vault</span></div>
+          <div className="auth-subtitle">Platforma za školsko gradivo</div>
+        </div>
+        <div className="auth-tabs">
+          <div className={`auth-tab${mode === "login" ? " active" : ""}`} onClick={() => { setMode("login"); }}>Prijava</div>
+          <div className={`auth-tab${mode === "register" ? " active" : ""}`} onClick={() => { setMode("register"); }}>Registracija</div>
+        </div>
+        {error && <div className="auth-error">{error}</div>}
+        {mode === "login" ? (
+          <>
+            <div className="form-group">
+              <label className="form-label">Nickname</label>
+              <input ref={nickRef} className="form-input" type="text" placeholder="Upiši nickname..." />
+            </div>
+            <div className="form-group">
+              <label className="form-label">Lozinka</label>
+              <input ref={passRef} className="form-input" type="password" placeholder="Upiši lozinku..." onKeyDown={e => e.key === "Enter" && onLogin(nickRef.current?.value?.trim() || "", passRef.current?.value || "")} />
+            </div>
+            <button className="btn btn-primary" onClick={() => onLogin(nickRef.current?.value?.trim() || "", passRef.current?.value || "")}>Prijavi se</button>
+          </>
+        ) : (
+          <>
+            <div className="form-group">
+              <label className="form-label">Nickname</label>
+              <input ref={rNickRef} className="form-input" type="text" placeholder="Min. 3 znaka..." />
+            </div>
+            <div className="form-group">
+              <label className="form-label">Lozinka</label>
+              <input ref={rPassRef} className="form-input" type="password" placeholder="Min. 4 znaka..." />
+            </div>
+            <div className="form-group">
+              <label className="form-label">Ponovi lozinku</label>
+              <input ref={rPass2Ref} className="form-input" type="password" placeholder="Ponovi lozinku..." onKeyDown={e => e.key === "Enter" && onRegister(rNickRef.current?.value?.trim()||"", rPassRef.current?.value||"", rPass2Ref.current?.value||"", rGradeRef.current?.value||"")} />
+            </div>
+            <div className="form-group">
+              <label className="form-label">Razred</label>
+              <select ref={rGradeRef} className="form-select">
+                {GRADE_OPTIONS.map(g => <option key={g}>{g}</option>)}
+              </select>
+            </div>
+            <button className="btn btn-primary" onClick={() => onRegister(rNickRef.current?.value?.trim()||"", rPassRef.current?.value||"", rPass2Ref.current?.value||"", rGradeRef.current?.value||"")}>Registriraj se</button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ========== HOME PAGE ==========
+function HomePage({ user, materials, isAdmin, nav, showToast, refresh, reloadUser }: any) {
+  const lastClaim = localStorage.getItem("sv_last_claim");
+  const today = new Date().toDateString();
+  const claimed = lastClaim === today;
+  const trending = [...materials].sort((a: Material, b: Material) => b.downloads - a.downloads).slice(0, 3);
+  const recent = [...materials].sort((a: Material, b: Material) => b.id - a.id).slice(0, 4);
+  const unlocked = (user.unlocked || []).length;
+
+  const claimReward = () => {
+    if (claimed) { showToast("Već si preuzeo nagradu danas!", "info"); return; }
+    localStorage.setItem("sv_last_claim", today);
+    if (!isAdmin) {
+      const accounts = loadAccounts();
+      const nick = user.nickname;
+      if (accounts[nick]) { accounts[nick].coins = (accounts[nick].coins || 0) + 15; saveAccounts(accounts); reloadUser(nick); }
+    }
+    showToast("+15 🪙 Dnevna nagrada preuzeta!", "success");
+    refresh();
+  };
+
+  const rankColors = ["#f59e0b", "#94a3b8", "#d97706"];
+  const rankLabels = ["#1", "#2", "#3"];
+
+  return (
+    <div>
+      <div className="page-header">
+        <div className="page-title">Dobrodošao, {user.nickname}! 👋</div>
+        <div className="page-subtitle">Što danas učiš?</div>
+      </div>
+      <div className={`daily-reward-banner${claimed ? " claimed" : ""}`} onClick={claimReward}>
+        <div>
+          <div className="daily-reward-title">🎁 Dnevna nagrada</div>
+          <div className="daily-reward-sub">{claimed ? "Već si preuzeo nagradu danas. Vrati se sutra!" : "Klikni za +15 🪙 dnevnih coina"}</div>
+        </div>
+        <div style={{ fontSize: 32 }}>{claimed ? "✅" : "🪙"}</div>
+      </div>
+      <div className="stats-row">
+        {[
+          { icon: "📚", val: materials.length, label: "Ukupno gradivo", delta: `+${Math.min(materials.length, 3)} ovaj tjedan`, color: "rgba(79,142,247,0.12)" },
+          { icon: "📤", val: isAdmin ? "—" : (user.uploads || 0), label: "Moji uploadi", delta: "tvoji materijali", color: "rgba(16,185,129,0.12)", deltaC: "var(--text2)" },
+          { icon: "🪙", val: isAdmin ? "∞" : (user.coins || 0), label: "Moji coini", delta: "virtualna valuta", color: "rgba(245,158,11,0.12)" },
+          { icon: "🔓", val: isAdmin ? "∞" : unlocked, label: "Otključano", delta: "materijala", color: "rgba(124,58,237,0.12)", deltaC: "var(--text2)" },
+        ].map((s, i) => (
+          <div key={i} className="stat-card">
+            <div className="stat-icon" style={{ background: s.color }}>{s.icon}</div>
+            <div className="stat-value">{s.val}</div>
+            <div className="stat-label">{s.label}</div>
+            <div className="stat-delta" style={s.deltaC ? { color: s.deltaC } : {}}>{s.delta}</div>
+          </div>
+        ))}
+      </div>
+      <div className="section-header">
+        <div className="section-title">🔥 Trending materijali</div>
+        <span className="section-link" onClick={() => nav("explore")}>Vidi sve →</span>
+      </div>
+      <div className="trending-grid">
+        {trending.map((m: Material, i: number) => (
+          <div key={m.id} className="trending-card">
+            <div className="trending-rank" style={{ color: rankColors[i] }}>{rankLabels[i]}</div>
+            <div className="file-icon" style={{ background: TYPE_COLORS[m.type] + "22", color: TYPE_COLORS[m.type] }}>{TYPE_EMOJIS[m.type]}</div>
+            <div className="trending-title" style={{ marginTop: 8 }}>{m.title}</div>
+            <div className="trending-sub">{m.subject} • {m.grade}</div>
+            <div className="trending-footer">
+              <span>❤️ {m.likes}</span>
+              <span>📥 {m.downloads}</span>
+              <span style={{ marginLeft: "auto", color: "var(--gold)" }}>🪙 {m.coins}</span>
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="section-header">
+        <div className="section-title">⏰ Nedavno objavljeno</div>
+        <span className="section-link" onClick={() => nav("explore")}>Vidi sve →</span>
+      </div>
+      <div className="materials-grid">
+        {recent.map((m: Material) => <MaterialCard key={m.id} m={m} user={user} isAdmin={isAdmin} onUnlock={() => {}} showToast={showToast} />)}
+      </div>
+    </div>
+  );
+}
+
+// ========== MATERIAL CARD ==========
+function MaterialCard({ m, user, isAdmin, onUnlock, showToast }: { m: Material; user: User; isAdmin: boolean; onUnlock: (m: Material) => void; showToast: (msg: string, type?: string) => void }) {
+  const unlocked = isAdmin || (user.unlocked || []).includes(m.id);
+  const sc = getSubjectColor(m.subject);
+  return (
+    <div className={`material-card${unlocked ? " unlocked" : ""}`}>
+      {m.hot && <div className="hot-badge">🔥 HOT</div>}
+      <div className="material-card-header">
+        <div className="file-icon" style={{ background: TYPE_COLORS[m.type] + "22", color: TYPE_COLORS[m.type] }}>{TYPE_EMOJIS[m.type]}</div>
+        <div>
+          <div className="material-title">{m.title}</div>
+          <div className="material-meta">{m.subject} • {m.grade} {m.professor ? `• ${m.professor}` : ""}</div>
+        </div>
+      </div>
+      <div className="material-desc">{m.desc}</div>
+      <div className="material-tags">
+        <span className="tag" style={{ background: sc + "22", color: sc }}>{m.subject}</span>
+        <span className="tag tag-grade">{m.grade}</span>
+        {m.year && <span className="tag" style={{ background: "var(--bg3)", color: "var(--text2)" }}>{m.year}</span>}
+      </div>
+      <div className="material-footer">
+        <div className="material-stats">
+          <span className="material-stat-item">❤️ {m.likes}</span>
+          <span className="material-stat-item">📥 {m.downloads}</span>
+        </div>
+        {unlocked
+          ? <button className="btn btn-green btn-sm" onClick={() => showToast("Preuzimanje započeto! (simulirano)", "success")}>✓ Preuzmi</button>
+          : <button className="btn btn-primary btn-sm" onClick={() => onUnlock(m)}>🔒 {m.coins} 🪙 Otključaj</button>}
+      </div>
+    </div>
+  );
+}
+
+// ========== EXPLORE PAGE ==========
+function ExplorePage({ user, materials, isAdmin, searchQuery, setSearchQuery, filterSubject, setFilterSubject, filterUnlocked, setFilterUnlocked, subjects, setUnlockTarget, showToast }: any) {
+  let filtered = [...materials];
+  const q = searchQuery.toLowerCase();
+  if (q) filtered = filtered.filter((m: Material) => m.title.toLowerCase().includes(q) || m.subject.toLowerCase().includes(q) || (m.desc || "").toLowerCase().includes(q));
+  if (filterSubject !== "Svi") filtered = filtered.filter((m: Material) => m.subject === filterSubject);
+  if (filterUnlocked) filtered = filtered.filter((m: Material) => (user.unlocked || []).includes(m.id));
+
+  return (
+    <div>
+      <div className="page-header">
+        <div className="page-title">🔍 Istraži gradivo</div>
+        <div className="page-subtitle">Pronađi materijale koji ti trebaju</div>
+      </div>
+      <div className="search-bar">
+        <span className="search-icon">🔍</span>
+        <input type="search" placeholder="Pretraži naslov, predmet, opis..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)} />
+      </div>
+      <div className="filter-chips">
+        <div className={`chip${filterSubject === "Svi" && !filterUnlocked ? " active" : ""}`} onClick={() => { setFilterSubject("Svi"); setFilterUnlocked(false); }}>Svi</div>
+        {subjects.map((s: string) => (
+          <div key={s} className={`chip${filterSubject === s && !filterUnlocked ? " active" : ""}`}
+            style={filterSubject === s && !filterUnlocked ? { background: getSubjectColor(s) + "22", borderColor: getSubjectColor(s) + "88", color: getSubjectColor(s) } : {}}
+            onClick={() => { setFilterSubject(s); setFilterUnlocked(false); }}>{s}</div>
+        ))}
+        <div className={`chip${filterUnlocked ? " active" : ""}`}
+          style={filterUnlocked ? { background: "rgba(16,185,129,0.12)", borderColor: "rgba(16,185,129,0.4)", color: "var(--green)" } : {}}
+          onClick={() => { setFilterUnlocked(!filterUnlocked); setFilterSubject("Svi"); }}>🔓 Otključano</div>
+      </div>
+      {filtered.length === 0
+        ? <div className="empty-state"><div className="empty-state-emoji">📭</div><div className="empty-state-title">Nema pronađenih materijala</div><div>Pokušaj s drugim pojmom ili filtrom</div></div>
+        : <div className="materials-grid">{filtered.map((m: Material) => <MaterialCard key={m.id} m={m} user={user} isAdmin={isAdmin} onUnlock={setUnlockTarget} showToast={showToast} />)}</div>}
+    </div>
+  );
+}
+
+// ========== UPLOAD PAGE ==========
+function UploadPage({ subjects, settings, uploadFile, setUploadFile, fileInputRef, onSubmit }: any) {
+  const [form, setForm] = useState({ subject: "", grade: "", year: settings.currentYear, professor: "", date: "", title: "", desc: "" });
+  const f = (k: string) => (v: string) => setForm(prev => ({ ...prev, [k]: v }));
+
+  return (
+    <div>
+      <div className="page-header">
+        <div className="page-title">📤 Upload gradiva</div>
+        <div className="page-subtitle">Podijeli znanje i zaradi coinove</div>
+      </div>
+      <div className="upload-zone" onClick={() => fileInputRef.current?.click()}
+        onDragOver={e => { e.preventDefault(); e.currentTarget.classList.add("drag-over"); }}
+        onDragLeave={e => e.currentTarget.classList.remove("drag-over")}
+        onDrop={e => { e.preventDefault(); e.currentTarget.classList.remove("drag-over"); const file = e.dataTransfer?.files?.[0]; if (file) setUploadFile(file.name); }}>
+        <div className="upload-zone-icon">{uploadFile ? "📎" : "📁"}</div>
+        <div className="upload-zone-title">{uploadFile || "Povuci datoteku ovdje ili klikni"}</div>
+        <div className="upload-zone-sub">{uploadFile ? "Datoteka odabrana" : "Podržano: PDF, DOC, PPT, IMG, VID, ZIP"}</div>
+        <input ref={fileInputRef} type="file" style={{ display: "none" }} accept=".pdf,.doc,.docx,.ppt,.pptx,.jpg,.jpeg,.png,.gif,.mp4,.zip"
+          onChange={e => { const file = e.target.files?.[0]; if (file) setUploadFile(file.name); }} />
+      </div>
+      <div className="coin-preview">
+        <div className="stat-icon" style={{ background: "rgba(245,158,11,0.15)" }}>🪙</div>
+        <div>
+          <div className="coin-preview-main">Zaradit ćeš +10 🪙</div>
+          <div className="coin-preview-sub">Svaki download donosi +2 🪙 · Defaultna cijena: {settings.defaultPrice} 🪙</div>
+        </div>
+      </div>
+      <div className="upload-form-grid">
+        <div className="form-group">
+          <label className="form-label">Predmet</label>
+          <select className="form-select" value={form.subject} onChange={e => f("subject")(e.target.value)}>
+            <option value="">Odaberi predmet</option>
+            {subjects.map((s: string) => <option key={s}>{s}</option>)}
+          </select>
+        </div>
+        <div className="form-group">
+          <label className="form-label">Razred</label>
+          <select className="form-select" value={form.grade} onChange={e => f("grade")(e.target.value)}>
+            <option value="">Odaberi razred</option>
+            {GRADE_OPTIONS.map(g => <option key={g}>{g}</option>)}
+          </select>
+        </div>
+        <div className="form-group">
+          <label className="form-label">Školska godina</label>
+          <input className="form-input" type="text" placeholder={settings.currentYear} value={form.year} onChange={e => f("year")(e.target.value)} />
+        </div>
+        <div className="form-group">
+          <label className="form-label">Profesor</label>
+          <input className="form-input" type="text" placeholder="Ime profesora..." value={form.professor} onChange={e => f("professor")(e.target.value)} />
+        </div>
+        <div className="form-group">
+          <label className="form-label">Datum ispita</label>
+          <input className="form-input" type="date" value={form.date} onChange={e => f("date")(e.target.value)} />
+        </div>
+        <div className="form-group full">
+          <label className="form-label">Naslov materijala</label>
+          <input className="form-input" type="text" placeholder="Npr. Matematika – Integrali skripta" value={form.title} onChange={e => f("title")(e.target.value)} />
+        </div>
+        <div className="form-group full">
+          <label className="form-label">Opis</label>
+          <textarea className="form-textarea" placeholder="Kratak opis gradiva..." value={form.desc} onChange={e => f("desc")(e.target.value)} />
+        </div>
+      </div>
+      <button className="btn btn-primary" style={{ maxWidth: 200 }} onClick={() => onSubmit({ ...form, year: form.year || settings.currentYear })}>📤 Objavi gradivo</button>
+    </div>
+  );
+}
+
+// ========== LEADERBOARD PAGE ==========
+function LeaderboardPage() {
+  const accounts = loadAccounts();
+  const users = Object.entries(accounts).map(([nick, data]: [string, AccountData]) => ({ nickname: nick, ...data })).sort((a, b) => b.coins - a.coins);
+  const rankColors = ["#f59e0b", "#94a3b8", "#d97706"];
+  const rankLabels = ["🥇", "🥈", "🥉"];
+
+  const top3 = users.slice(0, 3);
+  const podiumOrder = top3.length >= 2 ? [top3[1], top3[0], top3[2]].filter(Boolean) : top3;
+  const podiumClasses = ["podium-2", "podium-1", "podium-3"];
+
+  return (
+    <div>
+      <div className="page-header">
+        <div className="page-title">🏆 Ljestvica</div>
+        <div className="page-subtitle">Tko skupi najviše coina?</div>
+      </div>
+      {top3.length > 0 && (
+        <div className="podium">
+          {podiumOrder.map((u, i) => {
+            const cl = podiumClasses[i] as string;
+            const rank = cl === "podium-1" ? 0 : (cl === "podium-2" ? 1 : 2);
+            return (
+              <div key={u.nickname} className={`podium-item ${cl}`}>
+                <div className="podium-avatar-wrap">
+                  <div className="avatar avatar-lg" style={{ background: getGrad(u.nickname), boxShadow: rank === 0 ? "0 0 20px rgba(245,158,11,0.4)" : "none" }}>{getInitials(u.nickname)}</div>
+                  <div className="podium-rank-badge" style={{ background: rankColors[rank], color: "#000" }}>{rank + 1}</div>
+                </div>
+                <div className="podium-name">{u.nickname}</div>
+                <div className="podium-coins">🪙 {u.coins}</div>
+                <div className={`podium-bar cl-${rank}`}>{rankLabels[rank]}</div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+      <div className="leaderboard-list">
+        {users.length === 0
+          ? <div className="empty-state"><div className="empty-state-emoji">👤</div><div className="empty-state-title">Još nema korisnika</div></div>
+          : users.map((u, i) => (
+            <div key={u.nickname} className={`lb-item${i < 3 ? " top3" : ""}`}>
+              <div className="lb-rank" style={i < 3 ? { color: rankColors[i] } : {}}>{i < 3 ? rankLabels[i] : `#${i + 1}`}</div>
+              <div className="avatar avatar-md" style={{ background: getGrad(u.nickname) }}>{getInitials(u.nickname)}</div>
+              <div className="lb-info">
+                <div className="lb-name">{u.nickname}</div>
+                <div className="lb-meta">{u.grade || ""} · {u.uploads || 0} uploada</div>
+              </div>
+              <div className="lb-coins">🪙 {u.coins}</div>
+            </div>
+          ))}
+      </div>
+    </div>
+  );
+}
+
+// ========== PROFILE PAGE ==========
+function ProfilePage({ user, materials, isAdmin, showToast, refresh, reloadUser }: any) {
+  const myMaterials = materials.filter((m: Material) => m.uploader === user.nickname);
+  const totalLikes = myMaterials.reduce((s: number, m: Material) => s + (m.likes || 0), 0);
+  const totalDownloads = myMaterials.reduce((s: number, m: Material) => s + (m.downloads || 0), 0);
+  const unlocked: number[] = user.unlocked || [];
+  const rep = user.reputation || 0;
+  const repPct = Math.min((rep / 500) * 100, 100);
+
+  const achUnlocked = new Set<string>();
+  if ((user.uploads || 0) >= 1) achUnlocked.add("first_upload");
+  if (unlocked.length >= 5) achUnlocked.add("knowledge_seeker");
+  if (totalDownloads >= 100) achUnlocked.add("hot_uploader");
+  if ((user.coins || 0) >= 500) achUnlocked.add("coin_master");
+  if (unlocked.length >= 20) achUnlocked.add("scholar");
+
+  const newNickRef = useRef<HTMLInputElement>(null);
+  const oldPassRef = useRef<HTMLInputElement>(null);
+  const newPassRef = useRef<HTMLInputElement>(null);
+  const newPass2Ref = useRef<HTMLInputElement>(null);
+
+  const changeNickname = () => {
+    const newNick = newNickRef.current?.value?.trim();
+    if (!newNick || newNick.length < 3) { showToast("Nickname mora imati min. 3 znaka!", "error"); return; }
+    if (newNick.toLowerCase() === ADMIN_NICKNAME) { showToast("Taj nickname nije dostupan!", "error"); return; }
+    const accounts = loadAccounts();
+    if (accounts[newNick]) { showToast("Nickname je već zauzet!", "error"); return; }
+    const oldNick = user.nickname;
+    accounts[newNick] = accounts[oldNick];
+    delete accounts[oldNick];
+    saveAccounts(accounts);
+    localStorage.setItem("sv_session", newNick);
+    reloadUser(newNick);
+    showToast("Nickname promijenjen!", "success");
+    refresh();
+  };
+
+  const changePassword = () => {
+    const oldPass = oldPassRef.current?.value;
+    const newPass = newPassRef.current?.value;
+    const newPass2 = newPass2Ref.current?.value;
+    if (!oldPass || !newPass || !newPass2) { showToast("Ispuni sva polja!", "error"); return; }
+    const accounts = loadAccounts();
+    const nick = user.nickname;
+    if (!accounts[nick] || accounts[nick].password !== oldPass) { showToast("Stara lozinka nije ispravna!", "error"); return; }
+    if (newPass.length < 4) { showToast("Nova lozinka mora imati min. 4 znaka!", "error"); return; }
+    if (newPass !== newPass2) { showToast("Lozinke se ne podudaraju!", "error"); return; }
+    accounts[nick].password = newPass;
+    saveAccounts(accounts);
+    showToast("Lozinka promijenjena!", "success");
+  };
+
+  const coinHistory = [
+    { icon: "🎁", name: "Dnevna nagrada", amount: "+15", plus: true, date: "Danas" },
+    { icon: "📤", name: "Upload materijala", amount: "+10", plus: true, date: "Jučer" },
+    { icon: "🔒", name: "Otključavanje materijala", amount: "-5", plus: false, date: "2 dana" },
+    { icon: "📝", name: "Registracija bonus", amount: "+50", plus: true, date: "01.01.2025" },
+  ];
+
+  return (
+    <div>
+      <div className="page-header"><div className="page-title">👤 Profil</div></div>
+      <div className="profile-hero">
+        <div className="avatar avatar-xl" style={{ background: getGrad(user.nickname) }}>{getInitials(user.nickname)}</div>
+        <div style={{ flex: 1 }}>
+          <div className="profile-name">{user.nickname}</div>
+          <div className="profile-grade">{user.grade || ""} {user.direction ? `· ${user.direction}` : ""}</div>
+          <div className="profile-badges">
+            <span className="badge badge-gold">🪙 {isAdmin ? "∞" : user.coins} coina</span>
+            <span className="badge badge-blue">⭐ {rep} reputacija</span>
+          </div>
+          <div className="profile-stats">
+            {[["Uploadovi", user.uploads||0], ["Otključano", unlocked.length], ["Lajkova", totalLikes], ["Preuzimanja", totalDownloads]].map(([l, v]) => (
+              <div key={l} className="profile-stat-item">
+                <div className="profile-stat-val">{v}</div>
+                <div className="profile-stat-lab">{l}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+      {!isAdmin && (
+        <div className="card" style={{ marginBottom: 20 }}>
+          <div className="rep-bar-label">
+            <span>Reputacija: {rep} / 500</span><span>Sljedeći rank: 🥈 Veteran</span>
+          </div>
+          <div className="rep-bar-track"><div className="rep-bar-fill" style={{ width: `${repPct}%` }} /></div>
+        </div>
+      )}
+      <div className="section-header"><div className="section-title">🏅 Achievementi</div></div>
+      <div className="achievements-grid">
+        {ACHIEVEMENTS.map(a => (
+          <div key={a.id} className={`ach-card${achUnlocked.has(a.id) ? " unlocked" : " locked"}`}>
+            <div className="ach-emoji">{a.emoji}</div>
+            <div className="ach-name">{a.name}</div>
+            <div className="ach-desc">{a.desc}</div>
+          </div>
+        ))}
+      </div>
+      <div className="profile-settings">
+        <div className="settings-title">⚙️ Postavke računa</div>
+        <div className="form-group" style={{ marginBottom: 16 }}>
+          <label className="form-label">Promjena nicknamea</label>
+          <div className="settings-row">
+            <input ref={newNickRef} className="form-input" type="text" placeholder="Novi nickname (min 3 znaka)..." style={{ flex: 1 }} />
+            <button className="btn btn-secondary" onClick={changeNickname}>Spremi</button>
+          </div>
+        </div>
+        <div className="form-group" style={{ marginBottom: 0 }}>
+          <label className="form-label">Promjena lozinke</label>
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+            <input ref={oldPassRef} className="form-input" type="password" placeholder="Stara lozinka..." style={{ flex: 1, minWidth: 130 }} />
+            <input ref={newPassRef} className="form-input" type="password" placeholder="Nova lozinka..." style={{ flex: 1, minWidth: 130 }} />
+            <input ref={newPass2Ref} className="form-input" type="password" placeholder="Ponovi novu..." style={{ flex: 1, minWidth: 130 }} />
+            <button className="btn btn-secondary" onClick={changePassword}>Spremi</button>
+          </div>
+        </div>
+      </div>
+      <div className="card">
+        <div className="settings-title">🪙 Coin povijest</div>
+        <div className="coin-history-list">
+          {coinHistory.map((h, i) => (
+            <div key={i} className="coin-history-item">
+              <div className="coin-history-icon">{h.icon}</div>
+              <div className="coin-history-name">{h.name}</div>
+              <div className="coin-history-date">{h.date}</div>
+              <div className={`coin-amount${h.plus ? " plus" : " minus"}`}>{h.amount} 🪙</div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ========== ADMIN PAGE ==========
+function AdminPage({ materials, subjects, settings, activeTab, setActiveTab, showToast, refresh, setSettings }: any) {
+  const accounts = loadAccounts();
+  const totalCoins = Object.values(accounts).reduce((s: number, a: any) => s + (a.coins || 0), 0);
+  const priceRef = useRef<HTMLInputElement>(null);
+  const yearRef = useRef<HTMLInputElement>(null);
+  const newSubjectRef = useRef<HTMLInputElement>(null);
+  const priceRefs = useRef<Record<number, HTMLInputElement | null>>({});
+
+  const tabLabels: Record<string, string> = { overview: "📊 Pregled", users: "👥 Korisnici", content: "📚 Sadržaj", subjects: "📖 Predmeti", settings: "⚙️ Postavke" };
+
+  const deleteUser = (nick: string) => {
+    if (!confirm(`Obrisati korisnika ${nick}?`)) return;
+    const accs = loadAccounts();
+    delete accs[nick];
+    saveAccounts(accs);
+    if (localStorage.getItem("sv_session") === nick) localStorage.removeItem("sv_session");
+    showToast(`Korisnik ${nick} obrisan.`, "success");
+    refresh();
+  };
+
+  const deleteMaterial = (id: number) => {
+    if (!confirm("Obrisati ovaj materijal?")) return;
+    saveMaterials(loadMaterials().filter((m: Material) => m.id !== id));
+    showToast("Materijal obrisan.", "success");
+    refresh();
+  };
+
+  const savePrice = (id: number) => {
+    const val = parseInt(priceRefs.current[id]?.value || "");
+    if (!val || val < 1) { showToast("Nevažeća cijena!", "error"); return; }
+    const mats = loadMaterials();
+    const idx = mats.findIndex((m: Material) => m.id === id);
+    if (idx !== -1) { mats[idx].coins = val; saveMaterials(mats); showToast("Cijena ažurirana!", "success"); refresh(); }
+  };
+
+  const addSubject = () => {
+    const val = newSubjectRef.current?.value?.trim();
+    if (!val) { showToast("Upiši naziv predmeta!", "error"); return; }
+    const subs = loadSubjects();
+    if (subs.includes(val)) { showToast("Predmet već postoji!", "error"); return; }
+    subs.push(val);
+    saveSubjects(subs);
+    if (newSubjectRef.current) newSubjectRef.current.value = "";
+    showToast(`Predmet "${val}" dodan!`, "success");
+    refresh();
+  };
+
+  const saveDefaultPrice = () => {
+    const val = parseInt(priceRef.current?.value || "");
+    if (!val || val < 1) { showToast("Nevažeća vrijednost!", "error"); return; }
+    const s = { ...settings, defaultPrice: val };
+    saveSettings(s); setSettings(s);
+    showToast("Defaultna cijena ažurirana!", "success");
+  };
+
+  const saveCurrentYear = () => {
+    const val = yearRef.current?.value?.trim();
+    if (!val) { showToast("Upiši školsku godinu!", "error"); return; }
+    const s = { ...settings, currentYear: val };
+    saveSettings(s); setSettings(s);
+    showToast("Školska godina ažurirana!", "success");
+  };
+
+  const deleteSubject = (sub: string) => {
+    if (!confirm(`Obrisati predmet "${sub}"?`)) return;
+    saveSubjects(loadSubjects().filter((s: string) => s !== sub));
+    showToast(`Predmet "${sub}" obrisan.`, "success");
+    refresh();
+  };
+
+  const renderTab = () => {
+    switch (activeTab) {
+      case "overview":
+        return (
+          <>
+            <div className="admin-stats">
+              {[["Ukupno korisnika", Object.keys(accounts).length, "var(--text)"], ["Ukupno materijala", materials.length, "var(--text)"], ["Coini u cirkulaciji", totalCoins, "var(--gold)"]].map(([l, v, c]) => (
+                <div key={String(l)} className="admin-stat">
+                  <div className="admin-stat-label">{l}</div>
+                  <div className="admin-stat-value" style={{ color: String(c) }}>{v}</div>
+                </div>
+              ))}
+            </div>
+            <div className="settings-title" style={{ fontFamily: "var(--font-head)", fontWeight: 700, marginBottom: 12 }}>📋 Reportovi</div>
+            {[{ type: "SPAM", text: "Korisnik prijavio dupliran materijal u kategoriji Matematika" }, { type: "SADRŽAJ", text: "Materijal ne odgovara opisanom predmetu" }, { type: "TEHNIČKO", text: "Datoteka se ne može preuzeti – korupcija podataka" }].map((r, i) => (
+              <div key={i} className="report-item"><span className="report-type">{r.type}</span><span className="report-text">{r.text}</span></div>
+            ))}
+          </>
+        );
+      case "users":
+        return (
+          <table className="admin-table">
+            <thead><tr><th>Korisnik</th><th>Razred</th><th>Coini</th><th>Uploadi</th><th>Akcija</th></tr></thead>
+            <tbody>
+              {Object.entries(accounts).length === 0
+                ? <tr><td colSpan={5} style={{ textAlign: "center", color: "var(--text3)" }}>Nema registriranih korisnika</td></tr>
+                : Object.entries(accounts).map(([nick, data]: [string, any]) => (
+                  <tr key={nick}>
+                    <td><div style={{ display: "flex", alignItems: "center", gap: 10 }}><div className="avatar avatar-sm" style={{ background: getGrad(nick) }}>{getInitials(nick)}</div>{nick}</div></td>
+                    <td>{data.grade || "—"}</td>
+                    <td><span style={{ color: "var(--gold)", fontWeight: 600 }}>🪙 {data.coins || 0}</span></td>
+                    <td>{data.uploads || 0}</td>
+                    <td><button className="btn btn-danger btn-sm" onClick={() => deleteUser(nick)}>🗑️ Obriši</button></td>
+                  </tr>
+                ))}
+            </tbody>
+          </table>
+        );
+      case "content":
+        return (
+          <table className="admin-table">
+            <thead><tr><th>Materijal</th><th>Predmet</th><th>Uploader</th><th>Cijena</th><th>Akcija</th></tr></thead>
+            <tbody>
+              {materials.map((m: Material) => (
+                <tr key={m.id}>
+                  <td><div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <div className="file-icon" style={{ width: 30, height: 30, borderRadius: 6, background: TYPE_COLORS[m.type] + "22", color: TYPE_COLORS[m.type], fontSize: 14, display: "flex", alignItems: "center", justifyContent: "center" }}>{TYPE_EMOJIS[m.type]}</div>
+                    <span style={{ maxWidth: 200, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{m.title}</span>
+                  </div></td>
+                  <td>{m.subject}</td>
+                  <td>{m.uploader}</td>
+                  <td><div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                    <input className="admin-price-input" ref={el => { priceRefs.current[m.id] = el; }} type="number" min={1} max={999} defaultValue={m.coins} />
+                    <button className="btn btn-secondary btn-sm" onClick={() => savePrice(m.id)}>Spremi</button>
+                  </div></td>
+                  <td><button className="btn btn-danger btn-sm" onClick={() => deleteMaterial(m.id)}>🗑️</button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        );
+      case "subjects":
+        return (
+          <>
+            <div className="add-subject-row">
+              <input ref={newSubjectRef} className="form-input" type="text" placeholder="Novi predmet..." />
+              <button className="btn btn-primary" onClick={addSubject}>➕ Dodaj</button>
+            </div>
+            <div className="subjects-list">
+              {subjects.map((s: string) => {
+                const count = materials.filter((m: Material) => m.subject === s).length;
+                return (
+                  <div key={s} className="subject-item">
+                    <span style={{ width: 10, height: 10, borderRadius: "50%", background: getSubjectColor(s), display: "inline-block" }} />
+                    <div className="subject-item-name">{s}</div>
+                    <div className="subject-item-count">{count} gradiva</div>
+                    <button className="btn btn-danger btn-sm" onClick={() => deleteSubject(s)}>🗑️ Obriši</button>
+                  </div>
+                );
+              })}
+            </div>
+          </>
+        );
+      case "settings":
+        return (
+          <div className="profile-settings" style={{ border: "none", padding: 0 }}>
+            <div className="form-group">
+              <label className="form-label">Defaultna cijena otključavanja (🪙)</label>
+              <div className="settings-row">
+                <input ref={priceRef} className="form-input" type="number" min={1} max={999} defaultValue={settings.defaultPrice} style={{ flex: 1 }} />
+                <button className="btn btn-primary" onClick={saveDefaultPrice}>Spremi</button>
+              </div>
+            </div>
+            <div className="form-group" style={{ marginBottom: 0 }}>
+              <label className="form-label">Trenutna školska godina</label>
+              <div className="settings-row">
+                <input ref={yearRef} className="form-input" type="text" defaultValue={settings.currentYear} style={{ flex: 1 }} />
+                <button className="btn btn-primary" onClick={saveCurrentYear}>Spremi</button>
+              </div>
+            </div>
+          </div>
+        );
+    }
+  };
+
+  return (
+    <div>
+      <div className="page-header">
+        <div className="page-title">🛡️ Admin panel</div>
+        <div className="page-subtitle">Upravljaj platformom</div>
+      </div>
+      <div className="admin-tabs">
+        {Object.entries(tabLabels).map(([k, l]) => (
+          <div key={k} className={`admin-tab${activeTab === k ? " active" : ""}`} onClick={() => setActiveTab(k)}>{l}</div>
+        ))}
+      </div>
+      <div className="card" style={{ padding: 24 }}>{renderTab()}</div>
+    </div>
+  );
+}
+
+// ========== DOCS PAGE ==========
+function DocsPage() {
+  return (
+    <div>
+      <div className="page-header">
+        <div className="page-title">📖 Dokumentacija</div>
+        <div className="page-subtitle">Tehnički pregled StudyVault platforme</div>
+      </div>
+      <div className="doc-section">
+        <div className="doc-h1">StudyVault – Dokumentacija</div>
+        <div className="doc-p">StudyVault je single-page aplikacija za dijeljenje i preuzimanje školskog gradiva. Sve se čuva u <code style={{ background: "var(--bg3)", padding: "2px 6px", borderRadius: 4, fontSize: 12 }}>localStorage</code> preglednika.</div>
+        <div className="doc-h2">🔑 Sustav korisnika</div>
+        <div className="doc-p">Admin račun: <code style={{ background: "var(--bg3)", padding: "2px 6px", borderRadius: 4, fontSize: 12 }}>studyvault / admin123</code></div>
+        <div className="doc-h2">🪙 Sustav coina</div>
+        <table className="doc-table">
+          <thead><tr><th>Akcija</th><th>Coini</th></tr></thead>
+          <tbody>
+            {[["Registracija", "+50 🪙"], ["Upload materijala", "+10 🪙"], ["Dnevna nagrada", "+15 🪙"], ["Otključaj materijal", "-X 🪙 (admin definira)"], ["Svaki download", "+2 🪙 (vizualno)"]].map(([a, c]) => (
+              <tr key={a}><td>{a}</td><td>{c}</td></tr>
+            ))}
+          </tbody>
+        </table>
+        <div className="doc-h2">💾 localStorage ključevi</div>
+        <table className="doc-table">
+          <thead><tr><th>Ključ</th><th>Opis</th></tr></thead>
+          <tbody>
+            {[["sv_accounts", "Svi korisnici s lozinkama"], ["sv_session", "Nickname prijavljenog"], ["sv_materials", "Svi materijali"], ["sv_subjects", "Lista predmeta"], ["sv_settings", "Platformske postavke"], ["sv_last_claim", "Datum dnevne nagrade"]].map(([k, d]) => (
+              <tr key={k}><td><code style={{ fontSize: 12, color: "var(--accent)" }}>{k}</code></td><td>{d}</td></tr>
+            ))}
+          </tbody>
+        </table>
+        <div className="doc-h2">🏅 Achievementi</div>
+        <table className="doc-table">
+          <thead><tr><th>Achievement</th><th>Uvjet</th></tr></thead>
+          <tbody>{ACHIEVEMENTS.map(a => <tr key={a.id}><td>{a.emoji} {a.name}</td><td>{a.desc}</td></tr>)}</tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+// ========== UNLOCK MODAL ==========
+function UnlockModal({ material, user, onConfirm, onCancel }: { material: Material; user: User; onConfirm: () => void; onCancel: () => void }) {
+  return (
+    <div className="modal-overlay" onClick={e => { if (e.target === e.currentTarget) onCancel(); }}>
+      <div className="modal-card">
+        <div className="modal-title">🔒 Otključaj gradivo</div>
+        <div className="modal-desc">
+          Otključavaš <strong>{material.title}</strong>.<br />
+          Cijena: <strong style={{ color: "var(--gold)" }}>🪙 {material.coins} coina</strong><br />
+          Tvoji coini: <strong style={{ color: "var(--accent)" }}>🪙 {user.coins}</strong>
+        </div>
+        <div className="modal-actions">
+          <button className="btn btn-secondary" onClick={onCancel}>Odustani</button>
+          <button className="btn btn-primary" onClick={onConfirm}>✓ Otključaj</button>
+        </div>
+      </div>
+    </div>
+  );
+}
