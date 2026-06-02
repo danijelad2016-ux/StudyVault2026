@@ -418,6 +418,64 @@ body::before {
 }
 .daily-reward-banner:hover { border-color: rgba(245,158,11,0.5); transform: translateY(-1px); }
 .daily-reward-banner.claimed { opacity: 0.5; cursor: default; pointer-events: none; }
+
+/* ── Bonus za objave banner ── */
+.bonus-banner {
+  background: linear-gradient(135deg, rgba(79,142,247,0.10), rgba(124,58,237,0.07));
+  border: 1px solid rgba(79,142,247,0.25);
+  border-radius: var(--r);
+  padding: 18px 24px 16px;
+  margin-bottom: 24px;
+}
+.bonus-banner-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.bonus-banner-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.bonus-banner-icon {
+  font-size: 28px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.bonus-banner-title {
+  font-family: var(--font-head);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--accent);
+  margin-bottom: 3px;
+}
+.bonus-banner-sub {
+  font-size: 13px;
+  color: var(--text2);
+  line-height: 1.4;
+}
+.bonus-banner-count {
+  font-family: var(--font-head);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--gold);
+  flex-shrink: 0;
+}
+.bonus-progress-track {
+  width: 100%;
+  height: 4px;
+  background: rgba(255,255,255,0.07);
+  border-radius: 99px;
+  overflow: hidden;
+}
+.bonus-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent), #7c3aed);
+  border-radius: 99px;
+  transition: width 0.4s ease;
+  min-width: 0;
+}
 .daily-reward-title {
   font-family: var(--font-head);
   font-size: 16px;

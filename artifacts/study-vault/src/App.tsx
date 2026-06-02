@@ -460,12 +460,37 @@ function HomePage({ user, materials, isAdmin, nav, showToast, setUnlockTarget, s
   const rankColors = ["#f59e0b", "#94a3b8", "#d97706"];
   const rankLabels = ["#1", "#2", "#3"];
 
+  const uploads = user.uploads || 0;
+  const bonusStep = 10;
+  const doneInCycle = uploads % bonusStep;
+  const remaining = bonusStep - doneInCycle;
+  const pct = (doneInCycle / bonusStep) * 100;
+
   return (
     <div>
       <div className="page-header">
         <div className="page-title">Dobrodošao, {user.nickname}! 👋</div>
         <div className="page-subtitle">Što danas učiš?</div>
       </div>
+      {!isAdmin && (
+        <div className="bonus-banner">
+          <div className="bonus-banner-top">
+            <div className="bonus-banner-left">
+              <span className="bonus-banner-icon">🚀</span>
+              <div>
+                <div className="bonus-banner-title">Bonus za objave</div>
+                <div className="bonus-banner-sub">
+                  Na svakih 10 objava dobivaš +50 🪙 bonus — još {remaining} objava do nagrade!
+                </div>
+              </div>
+            </div>
+            <div className="bonus-banner-count">{doneInCycle}/{bonusStep}</div>
+          </div>
+          <div className="bonus-progress-track">
+            <div className="bonus-progress-fill" style={{ width: `${pct}%` }} />
+          </div>
+        </div>
+      )}
       <div className="stats-row">
         {[
           { icon: "📚", val: materials.length, label: "Ukupno gradivo", delta: "sva dostupna gradiva", color: "rgba(79,142,247,0.12)" },
