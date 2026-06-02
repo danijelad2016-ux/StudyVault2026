@@ -227,7 +227,7 @@ export default function App() {
     localStorage.setItem("sv_session", nick);
     setAuthed(true);
     setUser({ nickname: nick, isAdmin: false, ...accounts[nick] });
-    setLoginError(""); setPage("home"); showToast("Registracija uspješna! Dobivaš +50 🪙", "success");
+    setLoginError(""); setPage("home"); showToast("Registracija uspješna! Dobivaš +50 💰", "success");
   };
 
   const doLogout = () => {
@@ -254,7 +254,7 @@ export default function App() {
     if (idx !== -1) { mats[idx].downloads++; saveMaterials(mats); }
     setUnlockTarget(null);
     reloadUser(nick);
-    showToast(`Materijal otključan! Potrošeno -${m.coins} 🪙`, "success");
+    showToast(`Materijal otključan! Potrošeno -${m.coins} 💰`, "success");
     refresh();
   };
 
@@ -286,7 +286,7 @@ export default function App() {
         saveFileData(id, dataUrl);
       } catch { /* ignore if too large */ }
     }
-    let toastMsg = "Gradivo objavljeno! Zarađeno +10 🪙";
+    let toastMsg = "Gradivo objavljeno! Zarađeno +10 💰";
     if (user) {
       const accounts = loadAccounts();
       const nick = user.nickname;
@@ -297,7 +297,7 @@ export default function App() {
         const newUploads = accounts[nick].uploads;
         if (newUploads > 0 && newUploads % 10 === 0) {
           accounts[nick].coins += 50;
-          toastMsg = `Gradivo objavljeno! +10 🪙 + bonus +50 🪙 za ${newUploads} uploada! 🎉`;
+          toastMsg = `Gradivo objavljeno! +10 💰 + bonus +50 💰 za ${newUploads} uploada! 🎉`;
         }
         saveAccounts(accounts);
         reloadUser(nick);
@@ -358,7 +358,7 @@ function Sidebar({ user, page, nav, isAdmin, onLogout }: { user: User; page: str
   const navItems = [
     { p: "home", icon: "🏠", label: "Početna" },
     { p: "explore", icon: "🔍", label: "Istraži" },
-    { p: "upload", icon: "📤", label: "Upload", badge: "+10🪙" },
+    { p: "upload", icon: "📤", label: "Upload", badge: "+10💰" },
     { p: "leaderboard", icon: "🏆", label: "Ljestvica" },
   ];
   const personalItems = [
@@ -393,7 +393,7 @@ function Sidebar({ user, page, nav, isAdmin, onLogout }: { user: User; page: str
           <div className="avatar avatar-sm" style={{ background: getGrad(user.nickname) }}>{getInitials(user.nickname)}</div>
           <div className="user-chip-info">
             <div className="user-chip-name">{user.nickname}</div>
-            <div className="user-chip-coins">🪙 {user.coins} coina</div>
+            <div className="user-chip-coins">💰 {user.coins} coina</div>
           </div>
         </div>
         <button className="logout-btn" onClick={onLogout}>🚪 Odjava</button>
@@ -494,7 +494,7 @@ function HomePage({ user, materials, isAdmin, nav, showToast, setUnlockTarget, s
               <div>
                 <div className="bonus-banner-title">Bonus za objave</div>
                 <div className="bonus-banner-sub">
-                  Na svakih 10 objava dobivaš +50 🪙 bonus — još {remaining} objava do nagrade!
+                  Na svakih 10 objava dobivaš +50 💰 bonus — još {remaining} objava do nagrade!
                 </div>
               </div>
             </div>
@@ -536,7 +536,7 @@ function HomePage({ user, materials, isAdmin, nav, showToast, setUnlockTarget, s
                 <div className="trending-footer">
                   <span>❤️ {m.likes}</span>
                   <span>📥 {m.downloads}</span>
-                  <span style={{ marginLeft: "auto", color: "var(--gold)" }}>🪙 {m.coins}</span>
+                  <span style={{ marginLeft: "auto", color: "var(--gold)" }}>💰 {m.coins}</span>
                 </div>
               </div>
             ))}
@@ -605,7 +605,7 @@ function MaterialCard({ m, user, isAdmin, onUnlock, onReport, onViewImage, showT
               <button className="btn btn-green btn-sm" onClick={handleDownload}>⬇ Preuzmi</button>
             </>
           ) : (
-            <button className="btn btn-primary btn-sm" onClick={() => onUnlock(m)}>🔒 {m.coins} 🪙 Otključaj</button>
+            <button className="btn btn-primary btn-sm" onClick={() => onUnlock(m)}>🔒 {m.coins} 💰 Otključaj</button>
           )}
         </div>
       </div>
@@ -778,7 +778,7 @@ function LeaderboardPage() {
                   <div className="podium-rank-badge" style={{ background: rankColors[rank], color: "#000" }}>{rank + 1}</div>
                 </div>
                 <div className="podium-name">{u.nickname}</div>
-                <div className="podium-coins">🪙 {u.coins}</div>
+                <div className="podium-coins">💰 {u.coins}</div>
                 <div className={`podium-bar cl-${rank}`}>{rankLabels[rank]}</div>
               </div>
             );
@@ -796,7 +796,7 @@ function LeaderboardPage() {
                 <div className="lb-name">{u.nickname}</div>
                 <div className="lb-meta">{u.grade || ""} · {u.uploads || 0} uploada</div>
               </div>
-              <div className="lb-coins">🪙 {u.coins}</div>
+              <div className="lb-coins">💰 {u.coins}</div>
             </div>
           ))}
       </div>
@@ -873,7 +873,7 @@ function ProfilePage({ user, materials, isAdmin, showToast, refresh, reloadUser 
           <div className="profile-name">{user.nickname}</div>
           <div className="profile-grade">{user.grade || ""} {user.direction ? `· ${user.direction}` : ""}</div>
           <div className="profile-badges">
-            <span className="badge badge-gold">🪙 {user.coins} coina</span>
+            <span className="badge badge-gold">💰 {user.coins} coina</span>
             <span className="badge badge-blue">⭐ {rep} reputacija</span>
           </div>
           <div className="profile-stats">
@@ -924,14 +924,14 @@ function ProfilePage({ user, materials, isAdmin, showToast, refresh, reloadUser 
         </div>
       </div>
       <div className="card">
-        <div className="settings-title">🪙 Coin povijest</div>
+        <div className="settings-title">💰 Coin povijest</div>
         <div className="coin-history-list">
           {coinHistory.map((h, i) => (
             <div key={i} className="coin-history-item">
               <div className="coin-history-icon">{h.icon}</div>
               <div className="coin-history-name">{h.name}</div>
               <div className="coin-history-date">{h.date}</div>
-              <div className={`coin-amount${h.plus ? " plus" : " minus"}`}>{h.amount} 🪙</div>
+              <div className={`coin-amount${h.plus ? " plus" : " minus"}`}>{h.amount} 💰</div>
             </div>
           ))}
         </div>
@@ -1076,7 +1076,7 @@ function AdminPage({ materials, subjects, settings, activeTab, setActiveTab, sho
                   <tr key={nick}>
                     <td><div style={{ display: "flex", alignItems: "center", gap: 10 }}><div className="avatar avatar-sm" style={{ background: getGrad(nick) }}>{getInitials(nick)}</div>{nick}</div></td>
                     <td>{data.grade || "—"}</td>
-                    <td><span style={{ color: "var(--gold)", fontWeight: 600 }}>🪙 {data.coins || 0}</span></td>
+                    <td><span style={{ color: "var(--gold)", fontWeight: 600 }}>💰 {data.coins || 0}</span></td>
                     <td>{data.uploads || 0}</td>
                     <td><button className="btn btn-danger btn-sm" onClick={() => deleteUser(nick)}>🗑️ Obriši</button></td>
                   </tr>
@@ -1197,11 +1197,11 @@ function DocsPage() {
         <div className="doc-p">StudyVault je single-page aplikacija za dijeljenje i preuzimanje školskog gradiva. Sve se čuva u <code style={{ background: "var(--bg3)", padding: "2px 6px", borderRadius: 4, fontSize: 12 }}>localStorage</code> preglednika.</div>
         <div className="doc-h2">🔑 Sustav korisnika</div>
         <div className="doc-p">Admin račun: <code style={{ background: "var(--bg3)", padding: "2px 6px", borderRadius: 4, fontSize: 12 }}>studyvault / admin123</code></div>
-        <div className="doc-h2">🪙 Sustav coina</div>
+        <div className="doc-h2">💰 Sustav coina</div>
         <table className="doc-table">
           <thead><tr><th>Akcija</th><th>Coini</th></tr></thead>
           <tbody>
-            {[["Registracija", "+50 🪙"], ["Upload materijala", "+10 🪙"], ["Bonus za 10 objava", "+50 🪙"], ["Otključaj materijal", "-X 🪙 (admin definira)"], ["Svaki download tvog sadržaja", "+2 🪙"]].map(([a, c]) => (
+            {[["Registracija", "+50 💰"], ["Upload materijala", "+10 💰"], ["Bonus za 10 objava", "+50 💰"], ["Otključaj materijal", "-X 💰 (admin definira)"], ["Svaki download tvog sadržaja", "+2 💰"]].map(([a, c]) => (
               <tr key={a}><td>{a}</td><td>{c}</td></tr>
             ))}
           </tbody>
@@ -1233,8 +1233,8 @@ function UnlockModal({ material, user, onConfirm, onCancel }: { material: Materi
         <div className="modal-title">🔒 Otključaj gradivo</div>
         <div className="modal-desc">
           Otključavaš <strong>{material.title}</strong>.<br />
-          Cijena: <strong style={{ color: "var(--gold)" }}>🪙 {material.coins} coina</strong><br />
-          Tvoji coini: <strong style={{ color: "var(--accent)" }}>🪙 {user.coins}</strong>
+          Cijena: <strong style={{ color: "var(--gold)" }}>💰 {material.coins} coina</strong><br />
+          Tvoji coini: <strong style={{ color: "var(--accent)" }}>💰 {user.coins}</strong>
         </div>
         <div className="modal-actions">
           <button className="btn btn-secondary" onClick={onCancel}>Odustani</button>
