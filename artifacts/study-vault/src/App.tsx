@@ -87,6 +87,22 @@ function downloadFromBase64(dataUrl: string, filename: string) {
   a.click();
   document.body.removeChild(a);
 }
+// ========== COIN HISTORY ==========
+type CoinEvent = { icon: string; name: string; amount: string; plus: boolean; date: string; ts: number };
+function loadCoinHistory(nick: string): CoinEvent[] {
+  try { return JSON.parse(localStorage.getItem(`sv_coins_${nick}`) || "[]"); } catch { return []; }
+}
+function saveCoinHistory(nick: string, events: CoinEvent[]) {
+  try { localStorage.setItem(`sv_coins_${nick}`, JSON.stringify(events.slice(0, 50))); } catch { /* ignore */ }
+}
+function addCoinEvent(nick: string, event: Omit<CoinEvent, "ts" | "date">) {
+  const now = new Date();
+  const date = `${now.getDate().toString().padStart(2,"0")}.${(now.getMonth()+1).toString().padStart(2,"0")}.${now.getFullYear()}`;
+  const events = loadCoinHistory(nick);
+  events.unshift({ ...event, date, ts: Date.now() });
+  saveCoinHistory(nick, events);
+}
+
 function loadSubjects(): string[] {
   try {
     const s = JSON.parse(localStorage.getItem("sv_subjects") || "null");
@@ -224,6 +240,7 @@ export default function App() {
     if (accounts[nick]) { setLoginError("Nickname je već zauzet."); return; }
     accounts[nick] = { password: pass, grade: grade || "1. razred", direction: "Učenik", coins: 50, uploads: 0, reputation: 0, unlocked: [] };
     saveAccounts(accounts);
+    addCoinEvent(nick, { icon: "📝", name: "Registracija bonus", amount: "+50", plus: true });
     localStorage.setItem("sv_session", nick);
     setAuthed(true);
     setUser({ nickname: nick, isAdmin: false, ...accounts[nick] });
@@ -244,9 +261,11 @@ export default function App() {
     accounts[nick].coins -= m.coins;
     if (!accounts[nick].unlocked) accounts[nick].unlocked = [];
     accounts[nick].unlocked.push(m.id);
+    addCoinEvent(nick, { icon: "🔒", name: `Otključano: ${m.title}`, amount: `-${m.coins}`, plus: false });
     // Give +2 coins to uploader when someone downloads their content
     if (m.uploader && m.uploader !== nick && accounts[m.uploader]) {
       accounts[m.uploader].coins = (accounts[m.uploader].coins || 0) + 2;
+      addCoinEvent(m.uploader, { icon: "⬇️", name: `Download: ${m.title}`, amount: "+2", plus: true });
     }
     saveAccounts(accounts);
     const mats = loadMaterials();
@@ -295,9 +314,11 @@ export default function App() {
         accounts[nick].uploads = (accounts[nick].uploads || 0) + 1;
         accounts[nick].reputation = (accounts[nick].reputation || 0) + 20;
         const newUploads = accounts[nick].uploads;
+        addCoinEvent(nick, { icon: "📤", name: `Upload: ${form.title || "gradivo"}`, amount: "+10", plus: true });
         if (newUploads > 0 && newUploads % 10 === 0) {
           accounts[nick].coins += 50;
           toastMsg = `Gradivo objavljeno! +10 💰 + bonus +50 💰 za ${newUploads} uploada! 🎉`;
+          addCoinEvent(nick, { icon: "🚀", name: `Bonus za ${newUploads} objava`, amount: "+50", plus: true });
         }
         saveAccounts(accounts);
         reloadUser(nick);
@@ -856,13 +877,7 @@ function ProfilePage({ user, materials, isAdmin, showToast, refresh, reloadUser 
     showToast("Lozinka promijenjena!", "success");
   };
 
-  const coinHistory = [
-    { icon: "🚀", name: "Bonus za 10 objava", amount: "+50", plus: true, date: "Primjer" },
-    { icon: "📤", name: "Upload materijala", amount: "+10", plus: true, date: "Jučer" },
-    { icon: "🔒", name: "Otključavanje materijala", amount: "-5", plus: false, date: "2 dana" },
-    { icon: "📝", name: "Registracija bonus", amount: "+50", plus: true, date: "01.01.2025" },
-    { icon: "⬇️", name: "Download tvog materijala", amount: "+2", plus: true, date: "Primjer" },
-  ];
+  const coinHistory = loadCoinHistory(user.nickname);
 
   return (
     <div>
@@ -925,16 +940,22 @@ function ProfilePage({ user, materials, isAdmin, showToast, refresh, reloadUser 
       </div>
       <div className="card">
         <div className="settings-title">💰 Coin povijest</div>
-        <div className="coin-history-list">
-          {coinHistory.map((h, i) => (
-            <div key={i} className="coin-history-item">
-              <div className="coin-history-icon">{h.icon}</div>
-              <div className="coin-history-name">{h.name}</div>
-              <div className="coin-history-date">{h.date}</div>
-              <div className={`coin-amount${h.plus ? " plus" : " minus"}`}>{h.amount} 💰</div>
+        {coinHistory.length === 0
+          ? <div style={{ textAlign: "center", padding: "28px 0", color: "var(--text2)", fontSize: 14 }}>
+              <div style={{ fontSize: 32, marginBottom: 10 }}>💰</div>
+              <div>Još nema zabilježenih transakcija.</div>
+              <div style={{ fontSize: 12, marginTop: 4, opacity: 0.7 }}>Registriraj se, objavi gradivo ili otključaj materijal.</div>
             </div>
-          ))}
-        </div>
+          : <div className="coin-history-list">
+              {coinHistory.map((h, i) => (
+                <div key={i} className="coin-history-item">
+                  <div className="coin-history-icon">{h.icon}</div>
+                  <div className="coin-history-name">{h.name}</div>
+                  <div className="coin-history-date">{h.date}</div>
+                  <div className={`coin-amount${h.plus ? " plus" : " minus"}`}>{h.amount} 💰</div>
+                </div>
+              ))}
+            </div>}
       </div>
     </div>
   );
