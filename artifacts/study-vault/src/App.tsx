@@ -6,7 +6,8 @@ const ADMIN_PASSWORD = "admin123";
 
 const GRADE_OPTIONS = [
   "1a", "1b", "2a", "2b", "3a", "3b", "4a", "4b",
-  "5a", "5b", "6a", "6b", "7a", "7b", "8a", "8b"
+  "5a", "5b", "6a", "6b", "7a", "7b", "8a", "8b",
+  "Profesor"
 ];
 const DEFAULT_SUBJECTS = [
   "Matematika", "Hrvatski jezik", "Engleski jezik", "Likovna kultura",
@@ -67,6 +68,25 @@ function loadReports(): Report[] {
   try { return JSON.parse(localStorage.getItem("sv_reports") || "[]"); } catch { return []; }
 }
 function saveReports(r: Report[]) { localStorage.setItem("sv_reports", JSON.stringify(r)); }
+function loadFileData(id: number): string | null { return localStorage.getItem(`sv_file_${id}`); }
+function saveFileData(id: number, data: string) { try { localStorage.setItem(`sv_file_${id}`, data); } catch { /* storage full */ } }
+function deleteFileData(id: number) { localStorage.removeItem(`sv_file_${id}`); }
+function readFileAsBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+function downloadFromBase64(dataUrl: string, filename: string) {
+  const a = document.createElement("a");
+  a.href = dataUrl;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+}
 function loadSubjects(): string[] {
   try {
     const s = JSON.parse(localStorage.getItem("sv_subjects") || "null");
@@ -115,6 +135,7 @@ export default function App() {
   const [activeAdminTab, setActiveAdminTab] = useState("overview");
   const [unlockTarget, setUnlockTarget] = useState<Material | null>(null);
   const [reportTarget, setReportTarget] = useState<Material | null>(null);
+  const [imageViewer, setImageViewer] = useState<{ url: string; title: string } | null>(null);
   const [uploadFile, setUploadFile] = useState<string | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [tick, setTick] = useState(0);
@@ -211,6 +232,10 @@ export default function App() {
     accounts[nick].coins -= m.coins;
     if (!accounts[nick].unlocked) accounts[nick].unlocked = [];
     accounts[nick].unlocked.push(m.id);
+    // Give +2 coins to uploader when someone downloads their content
+    if (m.uploader && m.uploader !== nick && accounts[m.uploader]) {
+      accounts[m.uploader].coins = (accounts[m.uploader].coins || 0) + 2;
+    }
     saveAccounts(accounts);
     const mats = loadMaterials();
     const idx = mats.findIndex(x => x.id === m.id);
@@ -232,28 +257,41 @@ export default function App() {
     showToast("Materijal prijavljen adminu. Hvala!", "success");
   };
 
-  const doUpload = (form: { subject: string; grade: string; year: string; professor: string; date: string; title: string; desc: string }) => {
+  const doUpload = async (form: { subject: string; grade: string; year: string; professor: string; date: string; title: string; desc: string }, fileObj: File | null) => {
     if (!form.title) { showToast("Upiši naslov materijala!", "error"); return; }
     if (!form.subject) { showToast("Odaberi predmet!", "error"); return; }
     if (!form.grade) { showToast("Odaberi razred!", "error"); return; }
     const ext = (uploadFile || "").split(".").pop()?.toLowerCase() || "pdf";
     const typeMap: Record<string, string> = { pdf:"pdf", doc:"doc", docx:"doc", ppt:"ppt", pptx:"ppt", jpg:"img", jpeg:"img", png:"img", gif:"img", mp4:"vid", zip:"zip" };
     const type = typeMap[ext] || "pdf";
+    const id = Date.now();
     const mats = loadMaterials();
-    mats.push({ id: Date.now(), ...form, year: form.year || settings.currentYear, uploader: user?.nickname || "", coins: settings.defaultPrice, type, likes: 0, downloads: 0, hot: false });
+    mats.push({ id, ...form, year: form.year || settings.currentYear, uploader: user?.nickname || "", coins: settings.defaultPrice, type, likes: 0, downloads: 0, hot: false });
     saveMaterials(mats);
+    if (fileObj) {
+      try {
+        const dataUrl = await readFileAsBase64(fileObj);
+        saveFileData(id, dataUrl);
+      } catch { /* ignore if too large */ }
+    }
+    let toastMsg = "Gradivo objavljeno! Zarađeno +10 🪙";
     if (!isAdmin() && user) {
       const accounts = loadAccounts();
       const nick = user.nickname;
       accounts[nick].coins = (accounts[nick].coins || 0) + 10;
       accounts[nick].uploads = (accounts[nick].uploads || 0) + 1;
       accounts[nick].reputation = (accounts[nick].reputation || 0) + 20;
+      const newUploads = accounts[nick].uploads;
+      if (newUploads > 0 && newUploads % 10 === 0) {
+        accounts[nick].coins += 50;
+        toastMsg = `Gradivo objavljeno! +10 🪙 + bonus +50 🪙 za ${newUploads} uploada! 🎉`;
+      }
       saveAccounts(accounts);
       reloadUser(nick);
     }
     setUploadFile(null);
     setPage("home");
-    showToast("Gradivo objavljeno! Zarađeno +10 🪙", "success");
+    showToast(toastMsg, "success");
     refresh();
   };
 
@@ -261,14 +299,14 @@ export default function App() {
 
   const renderCurrentPage = () => {
     switch (page) {
-      case "home": return <HomePage user={user!} materials={materials} isAdmin={isAdmin()} nav={nav} showToast={showToast} refresh={refresh} reloadUser={reloadUser} setUnlockTarget={setUnlockTarget} setReportTarget={setReportTarget} />;
-      case "explore": return <ExplorePage user={user!} materials={materials} isAdmin={isAdmin()} searchQuery={searchQuery} setSearchQuery={setSearchQuery} filterSubject={filterSubject} setFilterSubject={setFilterSubject} filterUnlocked={filterUnlocked} setFilterUnlocked={setFilterUnlocked} subjects={subjects} setUnlockTarget={setUnlockTarget} setReportTarget={setReportTarget} showToast={showToast} />;
+      case "home": return <HomePage user={user!} materials={materials} isAdmin={isAdmin()} nav={nav} showToast={showToast} setUnlockTarget={setUnlockTarget} setReportTarget={setReportTarget} setImageViewer={setImageViewer} />;
+      case "explore": return <ExplorePage user={user!} materials={materials} isAdmin={isAdmin()} searchQuery={searchQuery} setSearchQuery={setSearchQuery} filterSubject={filterSubject} setFilterSubject={setFilterSubject} filterUnlocked={filterUnlocked} setFilterUnlocked={setFilterUnlocked} subjects={subjects} setUnlockTarget={setUnlockTarget} setReportTarget={setReportTarget} setImageViewer={setImageViewer} showToast={showToast} />;
       case "upload": return <UploadPage subjects={subjects} settings={settings} uploadFile={uploadFile} setUploadFile={setUploadFile} fileInputRef={fileInputRef} onSubmit={doUpload} />;
       case "leaderboard": return <LeaderboardPage />;
       case "profile": return <ProfilePage user={user!} materials={materials} isAdmin={isAdmin()} showToast={showToast} refresh={refresh} reloadUser={reloadUser} />;
-      case "admin": return isAdmin() ? <AdminPage materials={materials} subjects={subjects} settings={settings} activeTab={activeAdminTab} setActiveTab={setActiveAdminTab} showToast={showToast} refresh={refresh} setSettings={setSettings} /> : <HomePage user={user!} materials={materials} isAdmin={isAdmin()} nav={nav} showToast={showToast} refresh={refresh} reloadUser={reloadUser} setUnlockTarget={setUnlockTarget} setReportTarget={setReportTarget} />;
-      case "docs": return isAdmin() ? <DocsPage /> : <HomePage user={user!} materials={materials} isAdmin={isAdmin()} nav={nav} showToast={showToast} refresh={refresh} reloadUser={reloadUser} setUnlockTarget={setUnlockTarget} setReportTarget={setReportTarget} />;
-      default: return <HomePage user={user!} materials={materials} isAdmin={isAdmin()} nav={nav} showToast={showToast} refresh={refresh} reloadUser={reloadUser} setUnlockTarget={setUnlockTarget} setReportTarget={setReportTarget} />;
+      case "admin": return isAdmin() ? <AdminPage materials={materials} subjects={subjects} settings={settings} activeTab={activeAdminTab} setActiveTab={setActiveAdminTab} showToast={showToast} refresh={refresh} setSettings={setSettings} /> : <HomePage user={user!} materials={materials} isAdmin={isAdmin()} nav={nav} showToast={showToast} setUnlockTarget={setUnlockTarget} setReportTarget={setReportTarget} setImageViewer={setImageViewer} />;
+      case "docs": return isAdmin() ? <DocsPage /> : <HomePage user={user!} materials={materials} isAdmin={isAdmin()} nav={nav} showToast={showToast} setUnlockTarget={setUnlockTarget} setReportTarget={setReportTarget} setImageViewer={setImageViewer} />;
+      default: return <HomePage user={user!} materials={materials} isAdmin={isAdmin()} nav={nav} showToast={showToast} setUnlockTarget={setUnlockTarget} setReportTarget={setReportTarget} setImageViewer={setImageViewer} />;
     }
   };
 
@@ -285,6 +323,9 @@ export default function App() {
       )}
       {reportTarget && !isAdmin() && (
         <ReportModal material={reportTarget} onConfirm={(reason) => doReport(reportTarget, reason)} onCancel={() => setReportTarget(null)} />
+      )}
+      {imageViewer && (
+        <ImageViewerModal url={imageViewer.url} title={imageViewer.title} onClose={() => setImageViewer(null)} />
       )}
       <div id="toast-container">
         {toasts.map(t => (
@@ -412,26 +453,10 @@ function LoginPage({ mode, setMode, error, onLogin, onRegister }: any) {
 }
 
 // ========== HOME PAGE ==========
-function HomePage({ user, materials, isAdmin, nav, showToast, refresh, reloadUser, setUnlockTarget, setReportTarget }: any) {
-  const lastClaim = localStorage.getItem("sv_last_claim");
-  const today = new Date().toDateString();
-  const claimed = lastClaim === today;
+function HomePage({ user, materials, isAdmin, nav, showToast, setUnlockTarget, setReportTarget, setImageViewer }: any) {
   const trending = [...materials].sort((a: Material, b: Material) => b.downloads - a.downloads).slice(0, 3);
   const recent = [...materials].sort((a: Material, b: Material) => b.id - a.id).slice(0, 4);
   const unlocked = (user.unlocked || []).length;
-
-  const claimReward = () => {
-    if (claimed) { showToast("Već si preuzeo nagradu danas!", "info"); return; }
-    localStorage.setItem("sv_last_claim", today);
-    if (!isAdmin) {
-      const accounts = loadAccounts();
-      const nick = user.nickname;
-      if (accounts[nick]) { accounts[nick].coins = (accounts[nick].coins || 0) + 15; saveAccounts(accounts); reloadUser(nick); }
-    }
-    showToast("+15 🪙 Dnevna nagrada preuzeta!", "success");
-    refresh();
-  };
-
   const rankColors = ["#f59e0b", "#94a3b8", "#d97706"];
   const rankLabels = ["#1", "#2", "#3"];
 
@@ -440,13 +465,6 @@ function HomePage({ user, materials, isAdmin, nav, showToast, refresh, reloadUse
       <div className="page-header">
         <div className="page-title">Dobrodošao, {user.nickname}! 👋</div>
         <div className="page-subtitle">Što danas učiš?</div>
-      </div>
-      <div className={`daily-reward-banner${claimed ? " claimed" : ""}`} onClick={claimReward}>
-        <div>
-          <div className="daily-reward-title">🎁 Dnevna nagrada</div>
-          <div className="daily-reward-sub">{claimed ? "Već si preuzeo nagradu danas. Vrati se sutra!" : "Klikni za +15 🪙 dnevnih coina"}</div>
-        </div>
-        <div style={{ fontSize: 32 }}>{claimed ? "✅" : "🪙"}</div>
       </div>
       <div className="stats-row">
         {[
@@ -491,16 +509,30 @@ function HomePage({ user, materials, isAdmin, nav, showToast, refresh, reloadUse
       {recent.length === 0
         ? <div className="empty-state"><div className="empty-state-emoji">📂</div><div className="empty-state-title">Još nema objavljenih materijala</div><div>Uploadaj gradivo i pomaži drugima!</div></div>
         : <div className="materials-grid">
-            {recent.map((m: Material) => <MaterialCard key={m.id} m={m} user={user} isAdmin={isAdmin} onUnlock={setUnlockTarget} onReport={setReportTarget} showToast={showToast} />)}
+            {recent.map((m: Material) => <MaterialCard key={m.id} m={m} user={user} isAdmin={isAdmin} onUnlock={setUnlockTarget} onReport={setReportTarget} onViewImage={setImageViewer} showToast={showToast} />)}
           </div>}
     </div>
   );
 }
 
 // ========== MATERIAL CARD ==========
-function MaterialCard({ m, user, isAdmin, onUnlock, onReport, showToast }: { m: Material; user: User; isAdmin: boolean; onUnlock: (m: Material) => void; onReport?: (m: Material) => void; showToast: (msg: string, type?: string) => void }) {
+function MaterialCard({ m, user, isAdmin, onUnlock, onReport, onViewImage, showToast }: { m: Material; user: User; isAdmin: boolean; onUnlock: (m: Material) => void; onReport?: (m: Material) => void; onViewImage?: (v: { url: string; title: string }) => void; showToast: (msg: string, type?: string) => void }) {
   const unlocked = isAdmin || (user.unlocked || []).includes(m.id);
   const sc = getSubjectColor(m.subject);
+
+  const handleDownload = () => {
+    const data = loadFileData(m.id);
+    if (!data) { showToast("Datoteka nije dostupna za preuzimanje.", "error"); return; }
+    downloadFromBase64(data, m.title + "." + m.type);
+    showToast("Preuzimanje započeto!", "success");
+  };
+
+  const handleView = () => {
+    const data = loadFileData(m.id);
+    if (!data) { showToast("Slika nije dostupna za prikaz.", "error"); return; }
+    if (onViewImage) onViewImage({ url: data, title: m.title });
+  };
+
   return (
     <div className={`material-card${unlocked ? " unlocked" : ""}`}>
       {m.hot && <div className="hot-badge">🔥 HOT</div>}
@@ -526,9 +558,16 @@ function MaterialCard({ m, user, isAdmin, onUnlock, onReport, showToast }: { m: 
           {!isAdmin && onReport && (
             <button className="btn btn-sm" style={{ background: "rgba(239,68,68,0.1)", color: "#ef4444", border: "1px solid rgba(239,68,68,0.25)" }} onClick={() => onReport(m)} title="Prijavi sadržaj">🚩</button>
           )}
-          {unlocked
-            ? <button className="btn btn-green btn-sm" onClick={() => showToast("Preuzimanje započeto! (simulirano)", "success")}>✓ Preuzmi</button>
-            : <button className="btn btn-primary btn-sm" onClick={() => onUnlock(m)}>🔒 {m.coins} 🪙 Otključaj</button>}
+          {unlocked ? (
+            <>
+              {m.type === "img" && (
+                <button className="btn btn-secondary btn-sm" onClick={handleView}>👁 Pogledaj</button>
+              )}
+              <button className="btn btn-green btn-sm" onClick={handleDownload}>⬇ Preuzmi</button>
+            </>
+          ) : (
+            <button className="btn btn-primary btn-sm" onClick={() => onUnlock(m)}>🔒 {m.coins} 🪙 Otključaj</button>
+          )}
         </div>
       </div>
     </div>
@@ -536,7 +575,7 @@ function MaterialCard({ m, user, isAdmin, onUnlock, onReport, showToast }: { m: 
 }
 
 // ========== EXPLORE PAGE ==========
-function ExplorePage({ user, materials, isAdmin, searchQuery, setSearchQuery, filterSubject, setFilterSubject, filterUnlocked, setFilterUnlocked, subjects, setUnlockTarget, setReportTarget, showToast }: any) {
+function ExplorePage({ user, materials, isAdmin, searchQuery, setSearchQuery, filterSubject, setFilterSubject, filterUnlocked, setFilterUnlocked, subjects, setUnlockTarget, setReportTarget, setImageViewer, showToast }: any) {
   let filtered = [...materials];
   const q = searchQuery.toLowerCase();
   if (q) filtered = filtered.filter((m: Material) => m.title.toLowerCase().includes(q) || m.subject.toLowerCase().includes(q) || (m.desc || "").toLowerCase().includes(q));
@@ -566,7 +605,7 @@ function ExplorePage({ user, materials, isAdmin, searchQuery, setSearchQuery, fi
       </div>
       {filtered.length === 0
         ? <div className="empty-state"><div className="empty-state-emoji">📭</div><div className="empty-state-title">Nema pronađenih materijala</div><div>Pokušaj s drugim pojmom ili filtrom</div></div>
-        : <div className="materials-grid">{filtered.map((m: Material) => <MaterialCard key={m.id} m={m} user={user} isAdmin={isAdmin} onUnlock={setUnlockTarget} onReport={setReportTarget} showToast={showToast} />)}</div>}
+        : <div className="materials-grid">{filtered.map((m: Material) => <MaterialCard key={m.id} m={m} user={user} isAdmin={isAdmin} onUnlock={setUnlockTarget} onReport={setReportTarget} onViewImage={setImageViewer} showToast={showToast} />)}</div>}
     </div>
   );
 }
@@ -574,7 +613,13 @@ function ExplorePage({ user, materials, isAdmin, searchQuery, setSearchQuery, fi
 // ========== UPLOAD PAGE ==========
 function UploadPage({ subjects, settings, uploadFile, setUploadFile, fileInputRef, onSubmit }: any) {
   const [form, setForm] = useState({ subject: "", grade: "", year: settings.currentYear, professor: "", date: "", title: "", desc: "" });
+  const fileObjRef = useRef<File | null>(null);
   const f = (k: string) => (v: string) => setForm(prev => ({ ...prev, [k]: v }));
+
+  const handleFile = (file: File) => {
+    setUploadFile(file.name);
+    fileObjRef.current = file;
+  };
 
   return (
     <div>
@@ -585,18 +630,18 @@ function UploadPage({ subjects, settings, uploadFile, setUploadFile, fileInputRe
       <div className="upload-zone" onClick={() => fileInputRef.current?.click()}
         onDragOver={e => { e.preventDefault(); e.currentTarget.classList.add("drag-over"); }}
         onDragLeave={e => e.currentTarget.classList.remove("drag-over")}
-        onDrop={e => { e.preventDefault(); e.currentTarget.classList.remove("drag-over"); const file = e.dataTransfer?.files?.[0]; if (file) setUploadFile(file.name); }}>
+        onDrop={e => { e.preventDefault(); e.currentTarget.classList.remove("drag-over"); const file = e.dataTransfer?.files?.[0]; if (file) handleFile(file); }}>
         <div className="upload-zone-icon">{uploadFile ? "📎" : "📁"}</div>
         <div className="upload-zone-title">{uploadFile || "Povuci datoteku ovdje ili klikni"}</div>
         <div className="upload-zone-sub">{uploadFile ? "Datoteka odabrana" : "Podržano: PDF, DOC, PPT, IMG, VID, ZIP"}</div>
         <input ref={fileInputRef} type="file" style={{ display: "none" }} accept=".pdf,.doc,.docx,.ppt,.pptx,.jpg,.jpeg,.png,.gif,.mp4,.zip"
-          onChange={e => { const file = e.target.files?.[0]; if (file) setUploadFile(file.name); }} />
+          onChange={e => { const file = e.target.files?.[0]; if (file) handleFile(file); }} />
       </div>
       <div className="coin-preview">
         <div className="stat-icon" style={{ background: "rgba(245,158,11,0.15)" }}>🪙</div>
         <div>
-          <div className="coin-preview-main">Zaradit ćeš +10 🪙</div>
-          <div className="coin-preview-sub">Svaki download donosi +2 🪙 · Defaultna cijena: {settings.defaultPrice} 🪙</div>
+          <div className="coin-preview-main">Zaradit ćeš +10 🪙 za upload · +2 🪙 za svaki download tvog sadržaja</div>
+          <div className="coin-preview-sub">Bonus: +50 🪙 za svakih 10 objavljenih materijala · Defaultna cijena: {settings.defaultPrice} 🪙</div>
         </div>
       </div>
       <div className="upload-form-grid">
@@ -623,7 +668,7 @@ function UploadPage({ subjects, settings, uploadFile, setUploadFile, fileInputRe
           <input className="form-input" type="text" placeholder="Ime profesora..." value={form.professor} onChange={e => f("professor")(e.target.value)} />
         </div>
         <div className="form-group">
-          <label className="form-label">Datum ispita</label>
+          <label className="form-label">Datum materijala</label>
           <input className="form-input" type="date" value={form.date} onChange={e => f("date")(e.target.value)} />
         </div>
         <div className="form-group full">
@@ -635,7 +680,7 @@ function UploadPage({ subjects, settings, uploadFile, setUploadFile, fileInputRe
           <textarea className="form-textarea" placeholder="Kratak opis gradiva..." value={form.desc} onChange={e => f("desc")(e.target.value)} />
         </div>
       </div>
-      <button className="btn btn-primary" style={{ maxWidth: 200 }} onClick={() => onSubmit({ ...form, year: form.year || settings.currentYear })}>📤 Objavi gradivo</button>
+      <button className="btn btn-primary" style={{ maxWidth: 200 }} onClick={() => onSubmit({ ...form, year: form.year || settings.currentYear }, fileObjRef.current)}>📤 Objavi gradivo</button>
     </div>
   );
 }
@@ -855,6 +900,7 @@ function AdminPage({ materials, subjects, settings, activeTab, setActiveTab, sho
   const deleteMaterial = (id: number) => {
     if (!confirm("Obrisati ovaj materijal?")) return;
     saveMaterials(loadMaterials().filter((m: Material) => m.id !== id));
+    deleteFileData(id);
     showToast("Materijal obrisan.", "success");
     refresh();
   };
@@ -1161,6 +1207,32 @@ function ReportModal({ material, onConfirm, onCancel }: { material: Material; on
         <div className="modal-actions">
           <button className="btn btn-secondary" onClick={onCancel}>Odustani</button>
           <button className="btn btn-danger" onClick={() => onConfirm(selected)}>🚩 Pošalji prijavu</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ========== IMAGE VIEWER MODAL ==========
+function ImageViewerModal({ url, title, onClose }: { url: string; title: string; onClose: () => void }) {
+  const downloadImg = () => {
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = title + ".png";
+    a.click();
+  };
+  return (
+    <div className="modal-overlay" onClick={e => { if (e.target === e.currentTarget) onClose(); }} style={{ zIndex: 1100 }}>
+      <div style={{ background: "var(--bg2)", borderRadius: 16, maxWidth: "90vw", maxHeight: "90vh", display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: "0 24px 80px rgba(0,0,0,0.5)" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "14px 20px", borderBottom: "1px solid var(--border)" }}>
+          <div style={{ fontWeight: 700, fontSize: 16, color: "var(--text1)" }}>🖼 {title}</div>
+          <div style={{ display: "flex", gap: 8 }}>
+            <button className="btn btn-secondary btn-sm" onClick={downloadImg}>⬇ Preuzmi</button>
+            <button className="btn btn-sm" style={{ background: "rgba(239,68,68,0.12)", color: "#ef4444", border: "1px solid rgba(239,68,68,0.25)" }} onClick={onClose}>✕ Zatvori</button>
+          </div>
+        </div>
+        <div style={{ overflowY: "auto", padding: 16, display: "flex", justifyContent: "center", alignItems: "flex-start" }}>
+          <img src={url} alt={title} style={{ maxWidth: "100%", maxHeight: "75vh", objectFit: "contain", borderRadius: 8 }} />
         </div>
       </div>
     </div>
