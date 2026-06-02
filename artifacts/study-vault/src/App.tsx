@@ -10,7 +10,7 @@ const GRADE_OPTIONS = [
   "Profesor"
 ];
 const DEFAULT_SUBJECTS = [
-  "Matematika", "Hrvatski jezik", "Engleski jezik", "Likovna kultura",
+  "Matematika", "Hrvatski jezik", "Engleski jezik", "Njemački jezik", "Likovna kultura",
   "Glazbena kultura", "Tjelesna i zdravstvena kultura", "Priroda i društvo",
   "Priroda", "Biologija", "Kemija", "Fizika", "Povijest", "Geografija",
   "Informatika", "Vjeronauk / Etika"
