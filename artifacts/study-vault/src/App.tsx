@@ -47,8 +47,8 @@ const ACHIEVEMENTS = [
 
 // ========== TYPES ==========
 interface Material { id: number; title: string; subject: string; grade: string; year: string; professor: string; date: string; uploader: string; coins: number; type: string; likes: number; downloads: number; hot: boolean; desc: string; }
-interface User { nickname: string; isAdmin: boolean; coins: number; uploads: number; reputation: number; unlocked: number[]; grade: string; direction: string; }
-interface AccountData { password: string; grade: string; direction: string; coins: number; uploads: number; reputation: number; unlocked: number[]; }
+interface User { nickname: string; isAdmin: boolean; coins: number; uploads: number; reputation: number; unlocked: number[]; likedMaterials: number[]; grade: string; direction: string; }
+interface AccountData { password: string; grade: string; direction: string; coins: number; uploads: number; reputation: number; unlocked: number[]; likedMaterials: number[]; }
 interface Report { id: number; materialId: number; materialTitle: string; reportedBy: string; reason: string; date: string; }
 
 // ========== LS HELPERS ==========
@@ -187,7 +187,7 @@ export default function App() {
     const accounts = loadAccounts();
     if (nick === ADMIN_NICKNAME) {
       if (!accounts[ADMIN_NICKNAME]) {
-        accounts[ADMIN_NICKNAME] = { password: ADMIN_PASSWORD, grade: "Admin", direction: "Admin", coins: 0, uploads: 0, reputation: 0, unlocked: [] };
+        accounts[ADMIN_NICKNAME] = { password: ADMIN_PASSWORD, grade: "Admin", direction: "Admin", coins: 0, uploads: 0, reputation: 0, unlocked: [], likedMaterials: [] };
         saveAccounts(accounts);
       }
       setAuthed(true);
@@ -215,7 +215,7 @@ export default function App() {
     if (nick === ADMIN_NICKNAME && pass === ADMIN_PASSWORD) {
       const accounts = loadAccounts();
       if (!accounts[ADMIN_NICKNAME]) {
-        accounts[ADMIN_NICKNAME] = { password: ADMIN_PASSWORD, grade: "Admin", direction: "Admin", coins: 0, uploads: 0, reputation: 0, unlocked: [] };
+        accounts[ADMIN_NICKNAME] = { password: ADMIN_PASSWORD, grade: "Admin", direction: "Admin", coins: 0, uploads: 0, reputation: 0, unlocked: [], likedMaterials: [] };
         saveAccounts(accounts);
       }
       localStorage.setItem("sv_session", ADMIN_NICKNAME);
@@ -238,7 +238,7 @@ export default function App() {
     if (pass !== pass2) { setLoginError("Lozinke se ne podudaraju."); return; }
     const accounts = loadAccounts();
     if (accounts[nick]) { setLoginError("Nickname je već zauzet."); return; }
-    accounts[nick] = { password: pass, grade: grade || "1. razred", direction: "Učenik", coins: 50, uploads: 0, reputation: 0, unlocked: [] };
+    accounts[nick] = { password: pass, grade: grade || "1. razred", direction: "Učenik", coins: 50, uploads: 0, reputation: 0, unlocked: [], likedMaterials: [] };
     saveAccounts(accounts);
     addCoinEvent(nick, { icon: "📝", name: "Registracija bonus", amount: "+50", plus: true });
     localStorage.setItem("sv_session", nick);
@@ -275,6 +275,24 @@ export default function App() {
     reloadUser(nick);
     showToast(`Materijal otključan! Potrošeno -${m.coins} 💰`, "success");
     refresh();
+  };
+
+  const doLike = (m: Material) => {
+    if (!user || isAdmin()) return;
+    const nick = user.nickname;
+    if (m.uploader === nick) { showToast("Ne možeš lajkati vlastiti materijal.", "info"); return; }
+    const accounts = loadAccounts();
+    const liked = accounts[nick]?.likedMaterials || [];
+    if (liked.includes(m.id)) { showToast("Već si lajkao ovaj materijal.", "info"); return; }
+    liked.push(m.id);
+    accounts[nick].likedMaterials = liked;
+    saveAccounts(accounts);
+    const mats = loadMaterials();
+    const idx = mats.findIndex(x => x.id === m.id);
+    if (idx !== -1) { mats[idx].likes++; saveMaterials(mats); }
+    reloadUser(nick);
+    refresh();
+    showToast("❤️ Lajkano!", "success");
   };
 
   const doReport = (m: Material, reason: string) => {
@@ -334,14 +352,14 @@ export default function App() {
 
   const renderCurrentPage = () => {
     switch (page) {
-      case "home": return <HomePage user={user!} materials={materials} isAdmin={isAdmin()} nav={nav} showToast={showToast} setUnlockTarget={setUnlockTarget} setReportTarget={setReportTarget} setImageViewer={setImageViewer} />;
-      case "explore": return <ExplorePage user={user!} materials={materials} isAdmin={isAdmin()} searchQuery={searchQuery} setSearchQuery={setSearchQuery} filterSubject={filterSubject} setFilterSubject={setFilterSubject} filterUnlocked={filterUnlocked} setFilterUnlocked={setFilterUnlocked} subjects={subjects} setUnlockTarget={setUnlockTarget} setReportTarget={setReportTarget} setImageViewer={setImageViewer} showToast={showToast} />;
+      case "home": return <HomePage user={user!} materials={materials} isAdmin={isAdmin()} nav={nav} showToast={showToast} setUnlockTarget={setUnlockTarget} setReportTarget={setReportTarget} setImageViewer={setImageViewer} doLike={doLike} />;
+      case "explore": return <ExplorePage user={user!} materials={materials} isAdmin={isAdmin()} searchQuery={searchQuery} setSearchQuery={setSearchQuery} filterSubject={filterSubject} setFilterSubject={setFilterSubject} filterUnlocked={filterUnlocked} setFilterUnlocked={setFilterUnlocked} subjects={subjects} setUnlockTarget={setUnlockTarget} setReportTarget={setReportTarget} setImageViewer={setImageViewer} showToast={showToast} doLike={doLike} />;
       case "upload": return <UploadPage subjects={subjects} settings={settings} uploadFile={uploadFile} setUploadFile={setUploadFile} fileInputRef={fileInputRef} onSubmit={doUpload} />;
       case "leaderboard": return <LeaderboardPage />;
       case "profile": return <ProfilePage user={user!} materials={materials} isAdmin={isAdmin()} showToast={showToast} refresh={refresh} reloadUser={reloadUser} />;
-      case "admin": return isAdmin() ? <AdminPage materials={materials} subjects={subjects} settings={settings} activeTab={activeAdminTab} setActiveTab={setActiveAdminTab} showToast={showToast} refresh={refresh} setSettings={setSettings} /> : <HomePage user={user!} materials={materials} isAdmin={isAdmin()} nav={nav} showToast={showToast} setUnlockTarget={setUnlockTarget} setReportTarget={setReportTarget} setImageViewer={setImageViewer} />;
-      case "docs": return isAdmin() ? <DocsPage /> : <HomePage user={user!} materials={materials} isAdmin={isAdmin()} nav={nav} showToast={showToast} setUnlockTarget={setUnlockTarget} setReportTarget={setReportTarget} setImageViewer={setImageViewer} />;
-      default: return <HomePage user={user!} materials={materials} isAdmin={isAdmin()} nav={nav} showToast={showToast} setUnlockTarget={setUnlockTarget} setReportTarget={setReportTarget} setImageViewer={setImageViewer} />;
+      case "admin": return isAdmin() ? <AdminPage materials={materials} subjects={subjects} settings={settings} activeTab={activeAdminTab} setActiveTab={setActiveAdminTab} showToast={showToast} refresh={refresh} setSettings={setSettings} /> : <HomePage user={user!} materials={materials} isAdmin={isAdmin()} nav={nav} showToast={showToast} setUnlockTarget={setUnlockTarget} setReportTarget={setReportTarget} setImageViewer={setImageViewer} doLike={doLike} />;
+      case "docs": return isAdmin() ? <DocsPage /> : <HomePage user={user!} materials={materials} isAdmin={isAdmin()} nav={nav} showToast={showToast} setUnlockTarget={setUnlockTarget} setReportTarget={setReportTarget} setImageViewer={setImageViewer} doLike={doLike} />;
+      default: return <HomePage user={user!} materials={materials} isAdmin={isAdmin()} nav={nav} showToast={showToast} setUnlockTarget={setUnlockTarget} setReportTarget={setReportTarget} setImageViewer={setImageViewer} doLike={doLike} />;
     }
   };
 
@@ -488,7 +506,7 @@ function LoginPage({ mode, setMode, error, onLogin, onRegister }: any) {
 }
 
 // ========== HOME PAGE ==========
-function HomePage({ user, materials, isAdmin, nav, showToast, setUnlockTarget, setReportTarget, setImageViewer }: any) {
+function HomePage({ user, materials, isAdmin, nav, showToast, setUnlockTarget, setReportTarget, setImageViewer, doLike }: any) {
   const trending = [...materials].sort((a: Material, b: Material) => b.downloads - a.downloads).slice(0, 3);
   const recent = [...materials].sort((a: Material, b: Material) => b.id - a.id).slice(0, 4);
   const unlocked = (user.unlocked || []).length;
@@ -569,16 +587,25 @@ function HomePage({ user, materials, isAdmin, nav, showToast, setUnlockTarget, s
       {recent.length === 0
         ? <div className="empty-state"><div className="empty-state-emoji">📂</div><div className="empty-state-title">Još nema objavljenih materijala</div><div>Uploadaj gradivo i pomaži drugima!</div></div>
         : <div className="materials-grid">
-            {recent.map((m: Material) => <MaterialCard key={m.id} m={m} user={user} isAdmin={isAdmin} onUnlock={setUnlockTarget} onReport={setReportTarget} onViewImage={setImageViewer} showToast={showToast} />)}
+            {recent.map((m: Material) => <MaterialCard key={m.id} m={m} user={user} isAdmin={isAdmin} onUnlock={setUnlockTarget} onReport={setReportTarget} onViewImage={setImageViewer} onLike={doLike} showToast={showToast} />)}
           </div>}
     </div>
   );
 }
 
 // ========== MATERIAL CARD ==========
-function MaterialCard({ m, user, isAdmin, onUnlock, onReport, onViewImage, showToast }: { m: Material; user: User; isAdmin: boolean; onUnlock: (m: Material) => void; onReport?: (m: Material) => void; onViewImage?: (v: { url: string; title: string }) => void; showToast: (msg: string, type?: string) => void }) {
+function MaterialCard({ m, user, isAdmin, onUnlock, onReport, onViewImage, onLike, showToast }: { m: Material; user: User; isAdmin: boolean; onUnlock: (m: Material) => void; onReport?: (m: Material) => void; onViewImage?: (v: { url: string; title: string }) => void; onLike?: (m: Material) => void; showToast: (msg: string, type?: string) => void }) {
   const unlocked = isAdmin || (user.unlocked || []).includes(m.id);
+  const hasLiked = (user.likedMaterials || []).includes(m.id);
   const sc = getSubjectColor(m.subject);
+  const [thumbUrl, setThumbUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (m.type === "img") {
+      const data = loadFileData(m.id);
+      if (data) setThumbUrl(data);
+    }
+  }, [m.id, m.type]);
 
   const handleDownload = () => {
     const data = loadFileData(m.id);
@@ -596,6 +623,18 @@ function MaterialCard({ m, user, isAdmin, onUnlock, onReport, onViewImage, showT
   return (
     <div className={`material-card${unlocked ? " unlocked" : ""}`}>
       {m.hot && <div className="hot-badge">🔥 HOT</div>}
+      {/* Thumbnail */}
+      {thumbUrl ? (
+        <div className="material-thumb" onClick={unlocked ? handleView : undefined} style={{ cursor: unlocked ? "pointer" : "default" }}>
+          <img src={thumbUrl} alt={m.title} className="material-thumb-img" />
+          {!unlocked && <div className="material-thumb-lock">🔒</div>}
+        </div>
+      ) : (
+        <div className="material-thumb-banner" style={{ background: TYPE_COLORS[m.type] + "18", borderColor: TYPE_COLORS[m.type] + "33" }}>
+          <span style={{ fontSize: 28 }}>{TYPE_EMOJIS[m.type]}</span>
+          <span style={{ fontSize: 11, color: TYPE_COLORS[m.type], fontWeight: 600, textTransform: "uppercase", letterSpacing: 1 }}>{m.type}</span>
+        </div>
+      )}
       <div className="material-card-header">
         <div className="file-icon" style={{ background: TYPE_COLORS[m.type] + "22", color: TYPE_COLORS[m.type] }}>{TYPE_EMOJIS[m.type]}</div>
         <div>
@@ -611,7 +650,14 @@ function MaterialCard({ m, user, isAdmin, onUnlock, onReport, onViewImage, showT
       </div>
       <div className="material-footer">
         <div className="material-stats">
-          <span className="material-stat-item">❤️ {m.likes}</span>
+          <button
+            className={`like-btn${hasLiked ? " liked" : ""}`}
+            onClick={() => onLike && onLike(m)}
+            disabled={isAdmin || hasLiked || m.uploader === user.nickname}
+            title={isAdmin ? "Admin ne može lajkati" : hasLiked ? "Već lajkano" : m.uploader === user.nickname ? "Vlastiti materijal" : "Lajkaj"}
+          >
+            {hasLiked ? "❤️" : "🤍"} {m.likes}
+          </button>
           <span className="material-stat-item">📥 {m.downloads}</span>
         </div>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
@@ -635,7 +681,7 @@ function MaterialCard({ m, user, isAdmin, onUnlock, onReport, onViewImage, showT
 }
 
 // ========== EXPLORE PAGE ==========
-function ExplorePage({ user, materials, isAdmin, searchQuery, setSearchQuery, filterSubject, setFilterSubject, filterUnlocked, setFilterUnlocked, subjects, setUnlockTarget, setReportTarget, setImageViewer, showToast }: any) {
+function ExplorePage({ user, materials, isAdmin, searchQuery, setSearchQuery, filterSubject, setFilterSubject, filterUnlocked, setFilterUnlocked, subjects, setUnlockTarget, setReportTarget, setImageViewer, showToast, doLike }: any) {
   let filtered = [...materials];
   const q = searchQuery.toLowerCase();
   if (q) filtered = filtered.filter((m: Material) => m.title.toLowerCase().includes(q) || m.subject.toLowerCase().includes(q) || (m.desc || "").toLowerCase().includes(q));
@@ -665,7 +711,8 @@ function ExplorePage({ user, materials, isAdmin, searchQuery, setSearchQuery, fi
       </div>
       {filtered.length === 0
         ? <div className="empty-state"><div className="empty-state-emoji">📭</div><div className="empty-state-title">Nema pronađenih materijala</div><div>Pokušaj s drugim pojmom ili filtrom</div></div>
-        : <div className="materials-grid">{filtered.map((m: Material) => <MaterialCard key={m.id} m={m} user={user} isAdmin={isAdmin} onUnlock={setUnlockTarget} onReport={setReportTarget} onViewImage={setImageViewer} showToast={showToast} />)}</div>}
+        : <div className="materials-grid">{filtered.map((m: Material) => <MaterialCard key={m.id} m={m} user={user} isAdmin={isAdmin} onUnlock={setUnlockTarget} onReport={setReportTarget} onViewImage={setImageViewer} onLike={doLike} showToast={showToast} />)}</div>}
+
     </div>
   );
 }
