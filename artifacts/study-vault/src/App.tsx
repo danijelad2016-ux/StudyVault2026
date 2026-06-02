@@ -750,6 +750,10 @@ function ExplorePage({ user, materials, isAdmin, searchQuery, setSearchQuery, fi
         <span className="search-icon">🔍</span>
         <input type="search" placeholder="Pretraži naslov, predmet, profesora, razred, datum..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)} />
       </div>
+      <div style={{ fontSize: 12, color: "var(--text3)", marginBottom: 10, paddingLeft: 2, lineHeight: 1.6 }}>
+        💡 <strong>Razred</strong> — upiši npr. <code style={{ background: "var(--bg3)", padding: "1px 5px", borderRadius: 4 }}>5a</code> ili <code style={{ background: "var(--bg3)", padding: "1px 5px", borderRadius: 4 }}>8b</code> &nbsp;·&nbsp;
+        <strong>Datum</strong> — upiši u formatu <code style={{ background: "var(--bg3)", padding: "1px 5px", borderRadius: 4 }}>GGGG-MM-DD</code>, npr. <code style={{ background: "var(--bg3)", padding: "1px 5px", borderRadius: 4 }}>2025-03-15</code> ili samo <code style={{ background: "var(--bg3)", padding: "1px 5px", borderRadius: 4 }}>2025-03</code> za cijeli mjesec
+      </div>
       <div style={{ display: "flex", gap: 10, marginBottom: 8, flexWrap: "wrap", alignItems: "center" }}>
         <select
           className="form-select"
