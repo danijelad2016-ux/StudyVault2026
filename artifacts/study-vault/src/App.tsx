@@ -331,6 +331,8 @@ export default function App() {
         accounts[nick].coins = (accounts[nick].coins || 0) + 10;
         accounts[nick].uploads = (accounts[nick].uploads || 0) + 1;
         accounts[nick].reputation = (accounts[nick].reputation || 0) + 20;
+        if (!accounts[nick].unlocked) accounts[nick].unlocked = [];
+        accounts[nick].unlocked.push(id);
         const newUploads = accounts[nick].uploads;
         addCoinEvent(nick, { icon: "📤", name: `Upload: ${form.title || "gradivo"}`, amount: "+10", plus: true });
         if (newUploads > 0 && newUploads % 10 === 0) {
@@ -505,6 +507,50 @@ function LoginPage({ mode, setMode, error, onLogin, onRegister }: any) {
   );
 }
 
+// ========== TRENDING CARD ==========
+function TrendingCard({ m, rank, rankColor, user, isAdmin, onLike }: { m: Material; rank: string; rankColor: string; user: User; isAdmin: boolean; onLike: (m: Material) => void }) {
+  const [thumbUrl, setThumbUrl] = useState<string | null>(null);
+  const hasLiked = (user.likedMaterials || []).includes(m.id);
+  const canLike = !isAdmin && !hasLiked && m.uploader !== user.nickname;
+
+  useEffect(() => {
+    if (m.type === "img") {
+      const data = loadFileData(m.id);
+      if (data) setThumbUrl(data);
+    }
+  }, [m.id, m.type]);
+
+  return (
+    <div className="trending-card">
+      <div className="trending-rank" style={{ color: rankColor }}>{rank}</div>
+      {thumbUrl ? (
+        <div style={{ borderRadius: 8, overflow: "hidden", height: 90, marginBottom: 10 }}>
+          <img src={thumbUrl} alt={m.title} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+        </div>
+      ) : (
+        <div style={{ borderRadius: 8, height: 60, marginBottom: 10, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, background: TYPE_COLORS[m.type] + "18", border: `1px solid ${TYPE_COLORS[m.type]}33` }}>
+          <span style={{ fontSize: 22 }}>{TYPE_EMOJIS[m.type]}</span>
+          <span style={{ fontSize: 10, color: TYPE_COLORS[m.type], fontWeight: 700, textTransform: "uppercase", letterSpacing: 1 }}>{m.type}</span>
+        </div>
+      )}
+      <div className="trending-title">{m.title}</div>
+      <div className="trending-sub">{m.subject} • {m.grade}</div>
+      <div className="trending-footer">
+        <button
+          className={`like-btn${hasLiked ? " liked" : ""}`}
+          onClick={() => canLike && onLike(m)}
+          disabled={!canLike}
+          title={isAdmin ? "Admin ne može lajkati" : hasLiked ? "Već lajkano" : m.uploader === user.nickname ? "Vlastiti materijal" : "Lajkaj"}
+        >
+          {hasLiked ? "❤️" : "🤍"} {m.likes}
+        </button>
+        <span>📥 {m.downloads}</span>
+        <span style={{ marginLeft: "auto", color: "var(--gold)" }}>💰 {m.coins}</span>
+      </div>
+    </div>
+  );
+}
+
 // ========== HOME PAGE ==========
 function HomePage({ user, materials, isAdmin, nav, showToast, setUnlockTarget, setReportTarget, setImageViewer, doLike }: any) {
   const trending = [...materials].sort((a: Material, b: Material) => b.downloads - a.downloads).slice(0, 3);
@@ -567,17 +613,7 @@ function HomePage({ user, materials, isAdmin, nav, showToast, setUnlockTarget, s
         ? <div className="empty-state"><div className="empty-state-emoji">📭</div><div className="empty-state-title">Još nema materijala</div><div>Budi prvi koji objavljuje gradivo!</div></div>
         : <div className="trending-grid">
             {trending.map((m: Material, i: number) => (
-              <div key={m.id} className="trending-card">
-                <div className="trending-rank" style={{ color: rankColors[i] }}>{rankLabels[i]}</div>
-                <div className="file-icon" style={{ background: TYPE_COLORS[m.type] + "22", color: TYPE_COLORS[m.type] }}>{TYPE_EMOJIS[m.type]}</div>
-                <div className="trending-title" style={{ marginTop: 8 }}>{m.title}</div>
-                <div className="trending-sub">{m.subject} • {m.grade}</div>
-                <div className="trending-footer">
-                  <span>❤️ {m.likes}</span>
-                  <span>📥 {m.downloads}</span>
-                  <span style={{ marginLeft: "auto", color: "var(--gold)" }}>💰 {m.coins}</span>
-                </div>
-              </div>
+              <TrendingCard key={m.id} m={m} rank={rankLabels[i]} rankColor={rankColors[i]} user={user} isAdmin={isAdmin} onLike={doLike} />
             ))}
           </div>}
       <div className="section-header">
