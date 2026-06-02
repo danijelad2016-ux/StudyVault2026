@@ -722,11 +722,23 @@ function MaterialCard({ m, user, isAdmin, onUnlock, onReport, onViewImage, onLik
 
 // ========== EXPLORE PAGE ==========
 function ExplorePage({ user, materials, isAdmin, searchQuery, setSearchQuery, filterSubject, setFilterSubject, filterUnlocked, setFilterUnlocked, subjects, setUnlockTarget, setReportTarget, setImageViewer, showToast, doLike, doDownload }: any) {
+  const [filterGrade, setFilterGrade] = useState("Svi razredi");
+
   let filtered = [...materials];
-  const q = searchQuery.toLowerCase();
-  if (q) filtered = filtered.filter((m: Material) => m.title.toLowerCase().includes(q) || m.subject.toLowerCase().includes(q) || (m.desc || "").toLowerCase().includes(q));
+  const q = searchQuery.toLowerCase().trim();
+  if (q) filtered = filtered.filter((m: Material) =>
+    m.title.toLowerCase().includes(q) ||
+    m.subject.toLowerCase().includes(q) ||
+    (m.desc || "").toLowerCase().includes(q) ||
+    (m.professor || "").toLowerCase().includes(q) ||
+    (m.grade || "").toLowerCase().includes(q) ||
+    (m.date || "").includes(q)
+  );
   if (filterSubject !== "Svi") filtered = filtered.filter((m: Material) => m.subject === filterSubject);
+  if (filterGrade !== "Svi razredi") filtered = filtered.filter((m: Material) => m.grade === filterGrade);
   if (filterUnlocked) filtered = filtered.filter((m: Material) => (user.unlocked || []).includes(m.id));
+
+  const usedGrades = Array.from(new Set(materials.map((m: Material) => m.grade).filter(Boolean))) as string[];
 
   return (
     <div>
@@ -736,23 +748,33 @@ function ExplorePage({ user, materials, isAdmin, searchQuery, setSearchQuery, fi
       </div>
       <div className="search-bar">
         <span className="search-icon">🔍</span>
-        <input type="search" placeholder="Pretraži naslov, predmet, opis..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)} />
+        <input type="search" placeholder="Pretraži naslov, predmet, profesora, razred, datum..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)} />
       </div>
-      <div className="filter-chips">
-        <div className={`chip${filterSubject === "Svi" && !filterUnlocked ? " active" : ""}`} onClick={() => { setFilterSubject("Svi"); setFilterUnlocked(false); }}>Svi</div>
-        {subjects.map((s: string) => (
-          <div key={s} className={`chip${filterSubject === s && !filterUnlocked ? " active" : ""}`}
-            style={filterSubject === s && !filterUnlocked ? { background: getSubjectColor(s) + "22", borderColor: getSubjectColor(s) + "88", color: getSubjectColor(s) } : {}}
-            onClick={() => { setFilterSubject(s); setFilterUnlocked(false); }}>{s}</div>
-        ))}
-        <div className={`chip${filterUnlocked ? " active" : ""}`}
-          style={filterUnlocked ? { background: "rgba(16,185,129,0.12)", borderColor: "rgba(16,185,129,0.4)", color: "var(--green)" } : {}}
-          onClick={() => { setFilterUnlocked(!filterUnlocked); setFilterSubject("Svi"); }}>🔓 Otključano</div>
+      <div style={{ display: "flex", gap: 10, marginBottom: 8, flexWrap: "wrap", alignItems: "center" }}>
+        <select
+          className="form-select"
+          style={{ flex: "0 0 auto", minWidth: 140, fontSize: 13, padding: "6px 10px", height: 36 }}
+          value={filterGrade}
+          onChange={e => setFilterGrade(e.target.value)}
+        >
+          <option value="Svi razredi">Svi razredi</option>
+          {usedGrades.sort().map((g: string) => <option key={g} value={g}>{g}</option>)}
+        </select>
+        <div className="filter-chips" style={{ margin: 0, flexWrap: "wrap" }}>
+          <div className={`chip${filterSubject === "Svi" && !filterUnlocked ? " active" : ""}`} onClick={() => { setFilterSubject("Svi"); setFilterUnlocked(false); }}>Svi</div>
+          {subjects.map((s: string) => (
+            <div key={s} className={`chip${filterSubject === s && !filterUnlocked ? " active" : ""}`}
+              style={filterSubject === s && !filterUnlocked ? { background: getSubjectColor(s) + "22", borderColor: getSubjectColor(s) + "88", color: getSubjectColor(s) } : {}}
+              onClick={() => { setFilterSubject(s); setFilterUnlocked(false); }}>{s}</div>
+          ))}
+          <div className={`chip${filterUnlocked ? " active" : ""}`}
+            style={filterUnlocked ? { background: "rgba(16,185,129,0.12)", borderColor: "rgba(16,185,129,0.4)", color: "var(--green)" } : {}}
+            onClick={() => { setFilterUnlocked(!filterUnlocked); setFilterSubject("Svi"); }}>🔓 Otključano</div>
+        </div>
       </div>
       {filtered.length === 0
         ? <div className="empty-state"><div className="empty-state-emoji">📭</div><div className="empty-state-title">Nema pronađenih materijala</div><div>Pokušaj s drugim pojmom ili filtrom</div></div>
         : <div className="materials-grid">{filtered.map((m: Material) => <MaterialCard key={m.id} m={m} user={user} isAdmin={isAdmin} onUnlock={setUnlockTarget} onReport={setReportTarget} onViewImage={setImageViewer} onLike={doLike} onDownload={doDownload} showToast={showToast} />)}</div>}
-
     </div>
   );
 }
