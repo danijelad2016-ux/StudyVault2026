@@ -150,8 +150,11 @@ export default function App() {
   const refresh = () => setTick(t => t + 1);
 
   const reloadUser = (nick: string) => {
-    if (nick === ADMIN_NICKNAME) return;
     const accounts = loadAccounts();
+    if (nick === ADMIN_NICKNAME) {
+      if (accounts[nick]) setUser({ nickname: nick, isAdmin: true, ...accounts[nick] });
+      return;
+    }
     if (accounts[nick]) setUser({ nickname: nick, isAdmin: false, ...accounts[nick] });
   };
 
@@ -165,12 +168,16 @@ export default function App() {
     }
     const nick = localStorage.getItem("sv_session");
     if (!nick) return;
+    const accounts = loadAccounts();
     if (nick === ADMIN_NICKNAME) {
+      if (!accounts[ADMIN_NICKNAME]) {
+        accounts[ADMIN_NICKNAME] = { password: ADMIN_PASSWORD, grade: "Admin", direction: "Admin", coins: 0, uploads: 0, reputation: 0, unlocked: [] };
+        saveAccounts(accounts);
+      }
       setAuthed(true);
-      setUser({ nickname: ADMIN_NICKNAME, isAdmin: true, coins: 999, uploads: 0, reputation: 500, unlocked: [], grade: "Admin", direction: "Admin" });
+      setUser({ nickname: ADMIN_NICKNAME, isAdmin: true, ...accounts[ADMIN_NICKNAME] });
       return;
     }
-    const accounts = loadAccounts();
     if (accounts[nick]) {
       setAuthed(true);
       setUser({ nickname: nick, isAdmin: false, ...accounts[nick] });
@@ -190,9 +197,14 @@ export default function App() {
   const doLogin = (nick: string, pass: string) => {
     if (!nick || !pass) { setLoginError("Upiši nickname i lozinku."); return; }
     if (nick === ADMIN_NICKNAME && pass === ADMIN_PASSWORD) {
+      const accounts = loadAccounts();
+      if (!accounts[ADMIN_NICKNAME]) {
+        accounts[ADMIN_NICKNAME] = { password: ADMIN_PASSWORD, grade: "Admin", direction: "Admin", coins: 0, uploads: 0, reputation: 0, unlocked: [] };
+        saveAccounts(accounts);
+      }
       localStorage.setItem("sv_session", ADMIN_NICKNAME);
       setAuthed(true);
-      setUser({ nickname: ADMIN_NICKNAME, isAdmin: true, coins: 999, uploads: 0, reputation: 500, unlocked: [], grade: "Admin", direction: "Admin" });
+      setUser({ nickname: ADMIN_NICKNAME, isAdmin: true, ...accounts[ADMIN_NICKNAME] });
       setLoginError(""); setPage("home"); showToast("Dobrodošao, Admin! 👑", "success"); return;
     }
     const accounts = loadAccounts();
@@ -275,19 +287,21 @@ export default function App() {
       } catch { /* ignore if too large */ }
     }
     let toastMsg = "Gradivo objavljeno! Zarađeno +10 🪙";
-    if (!isAdmin() && user) {
+    if (user) {
       const accounts = loadAccounts();
       const nick = user.nickname;
-      accounts[nick].coins = (accounts[nick].coins || 0) + 10;
-      accounts[nick].uploads = (accounts[nick].uploads || 0) + 1;
-      accounts[nick].reputation = (accounts[nick].reputation || 0) + 20;
-      const newUploads = accounts[nick].uploads;
-      if (newUploads > 0 && newUploads % 10 === 0) {
-        accounts[nick].coins += 50;
-        toastMsg = `Gradivo objavljeno! +10 🪙 + bonus +50 🪙 za ${newUploads} uploada! 🎉`;
+      if (accounts[nick]) {
+        accounts[nick].coins = (accounts[nick].coins || 0) + 10;
+        accounts[nick].uploads = (accounts[nick].uploads || 0) + 1;
+        accounts[nick].reputation = (accounts[nick].reputation || 0) + 20;
+        const newUploads = accounts[nick].uploads;
+        if (newUploads > 0 && newUploads % 10 === 0) {
+          accounts[nick].coins += 50;
+          toastMsg = `Gradivo objavljeno! +10 🪙 + bonus +50 🪙 za ${newUploads} uploada! 🎉`;
+        }
+        saveAccounts(accounts);
+        reloadUser(nick);
       }
-      saveAccounts(accounts);
-      reloadUser(nick);
     }
     setUploadFile(null);
     setPage("home");
@@ -379,7 +393,7 @@ function Sidebar({ user, page, nav, isAdmin, onLogout }: { user: User; page: str
           <div className="avatar avatar-sm" style={{ background: getGrad(user.nickname) }}>{getInitials(user.nickname)}</div>
           <div className="user-chip-info">
             <div className="user-chip-name">{user.nickname}</div>
-            <div className="user-chip-coins">🪙 {isAdmin ? "∞" : user.coins} coina</div>
+            <div className="user-chip-coins">🪙 {user.coins} coina</div>
           </div>
         </div>
         <button className="logout-btn" onClick={onLogout}>🚪 Odjava</button>
@@ -494,9 +508,9 @@ function HomePage({ user, materials, isAdmin, nav, showToast, setUnlockTarget, s
       <div className="stats-row">
         {[
           { icon: "📚", val: materials.length, label: "Ukupno gradivo", delta: "sva dostupna gradiva", color: "rgba(79,142,247,0.12)" },
-          { icon: "📤", val: isAdmin ? "—" : (user.uploads || 0), label: "Moji uploadi", delta: "tvoji materijali", color: "rgba(16,185,129,0.12)", deltaC: "var(--text2)" },
-          { icon: "💰", val: isAdmin ? "∞" : (user.coins || 0), label: "Moji coini", delta: "virtualna valuta", color: "rgba(245,158,11,0.12)" },
-          { icon: "🔓", val: isAdmin ? "∞" : unlocked, label: "Otključano", delta: "materijala", color: "rgba(124,58,237,0.12)", deltaC: "var(--text2)" },
+          { icon: "📤", val: user.uploads || 0, label: "Moji uploadi", delta: "tvoji materijali", color: "rgba(16,185,129,0.12)", deltaC: "var(--text2)" },
+          { icon: "💰", val: user.coins || 0, label: "Moji coini", delta: "virtualna valuta", color: "rgba(245,158,11,0.12)" },
+          { icon: "🔓", val: isAdmin ? materials.length : unlocked, label: "Otključano", delta: "materijala", color: "rgba(124,58,237,0.12)", deltaC: "var(--text2)" },
         ].map((s, i) => (
           <div key={i} className="stat-card">
             <div className="stat-icon" style={{ background: s.color }}>{s.icon}</div>
@@ -735,11 +749,14 @@ function UploadPage({ subjects, settings, uploadFile, setUploadFile, fileInputRe
 // ========== LEADERBOARD PAGE ==========
 function LeaderboardPage() {
   const accounts = loadAccounts();
-  const users = Object.entries(accounts).map(([nick, data]: [string, AccountData]) => ({ nickname: nick, ...data })).sort((a, b) => b.coins - a.coins);
+  const users = Object.entries(accounts)
+    .filter(([nick]) => nick !== "studyvault")
+    .map(([nick, data]: [string, AccountData]) => ({ nickname: nick, ...data }))
+    .sort((a, b) => b.coins - a.coins);
   const rankColors = ["#f59e0b", "#94a3b8", "#d97706"];
   const rankLabels = ["🥇", "🥈", "🥉"];
 
-  const top3 = users.slice(0, 3);
+  const top3 = users.filter(u => (u.uploads || 0) > 0).slice(0, 3);
   const podiumOrder = top3.length >= 2 ? [top3[1], top3[0], top3[2]].filter(Boolean) : top3;
   const podiumClasses = ["podium-2", "podium-1", "podium-3"];
 
@@ -856,7 +873,7 @@ function ProfilePage({ user, materials, isAdmin, showToast, refresh, reloadUser 
           <div className="profile-name">{user.nickname}</div>
           <div className="profile-grade">{user.grade || ""} {user.direction ? `· ${user.direction}` : ""}</div>
           <div className="profile-badges">
-            <span className="badge badge-gold">🪙 {isAdmin ? "∞" : user.coins} coina</span>
+            <span className="badge badge-gold">🪙 {user.coins} coina</span>
             <span className="badge badge-blue">⭐ {rep} reputacija</span>
           </div>
           <div className="profile-stats">
