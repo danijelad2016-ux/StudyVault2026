@@ -10,6 +10,18 @@ servers:
 tags:
   - name: health
     description: Health operations
+  - name: auth
+    description: Authentication
+  - name: materials
+    description: Study materials
+  - name: reports
+    description: Content reports
+  - name: subjects
+    description: Subjects
+  - name: settings
+    description: Platform settings
+  - name: users
+    description: Users / leaderboard
 paths:
   /healthz:
     get:
@@ -24,6 +36,518 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /auth/register:
+    post:
+      operationId: register
+      tags: [auth]
+      summary: Register a new account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterInput"
+      responses:
+        "200":
+          description: Registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResult"
+        "400":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /auth/login:
+    post:
+      operationId: login
+      tags: [auth]
+      summary: Login to an account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginInput"
+      responses:
+        "200":
+          description: Logged in
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResult"
+        "400":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /auth/me:
+    get:
+      operationId: getMe
+      tags: [auth]
+      summary: Get the current logged-in user state
+      parameters:
+        - name: nickname
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Current user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResult"
+        "400":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /materials:
+    get:
+      operationId: listMaterials
+      tags: [materials]
+      summary: List all materials
+      responses:
+        "200":
+          description: Materials
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Material"
+    post:
+      operationId: createMaterial
+      tags: [materials]
+      summary: Upload a new material
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MaterialInput"
+      responses:
+        "200":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UploadResult"
+        "400":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /materials/{id}:
+    delete:
+      operationId: deleteMaterial
+      tags: [materials]
+      summary: Delete a material
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ActorInput"
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+        "400":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /materials/{id}/file:
+    get:
+      operationId: getMaterialFile
+      tags: [materials]
+      summary: Get the base64 file data for a material
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: File data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FileData"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /materials/{id}/price:
+    patch:
+      operationId: updateMaterialPrice
+      tags: [materials]
+      summary: Update a material's unlock price (admin)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PriceInput"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Material"
+        "400":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /materials/{id}/unlock:
+    post:
+      operationId: unlockMaterial
+      tags: [materials]
+      summary: Unlock a material with coins
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ActorInput"
+      responses:
+        "200":
+          description: Unlocked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResult"
+        "400":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /materials/{id}/like:
+    post:
+      operationId: likeMaterial
+      tags: [materials]
+      summary: Toggle like on a material
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ActorInput"
+      responses:
+        "200":
+          description: Liked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResult"
+        "400":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /materials/{id}/download:
+    post:
+      operationId: downloadMaterial
+      tags: [materials]
+      summary: Register a download (increments counter)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Counted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /reports:
+    get:
+      operationId: listReports
+      tags: [reports]
+      summary: List all reports
+      responses:
+        "200":
+          description: Reports
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Report"
+    post:
+      operationId: createReport
+      tags: [reports]
+      summary: Report a material
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReportInput"
+      responses:
+        "200":
+          description: Reported
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+        "400":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /reports/{id}:
+    delete:
+      operationId: deleteReport
+      tags: [reports]
+      summary: Dismiss a report
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+  /subjects:
+    get:
+      operationId: listSubjects
+      tags: [subjects]
+      summary: List all subjects
+      responses:
+        "200":
+          description: Subjects
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: string
+    post:
+      operationId: createSubject
+      tags: [subjects]
+      summary: Add a subject
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubjectInput"
+      responses:
+        "200":
+          description: Subjects after add
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: string
+        "400":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /subjects/{name}:
+    delete:
+      operationId: deleteSubject
+      tags: [subjects]
+      summary: Remove a subject
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Subjects after delete
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: string
+  /settings:
+    get:
+      operationId: getSettings
+      tags: [settings]
+      summary: Get platform settings
+      responses:
+        "200":
+          description: Settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Settings"
+    put:
+      operationId: updateSettings
+      tags: [settings]
+      summary: Update platform settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Settings"
+      responses:
+        "200":
+          description: Updated settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Settings"
+  /users:
+    get:
+      operationId: listUsers
+      tags: [users]
+      summary: List all users (leaderboard)
+      responses:
+        "200":
+          description: Users
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PublicUser"
+  /users/{nickname}:
+    delete:
+      operationId: deleteUser
+      tags: [users]
+      summary: Delete a user (admin)
+      parameters:
+        - name: nickname
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+  /users/{nickname}/nickname:
+    post:
+      operationId: changeNickname
+      tags: [users]
+      summary: Change a user's nickname
+      parameters:
+        - name: nickname
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NicknameInput"
+      responses:
+        "200":
+          description: Changed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResult"
+        "400":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /users/{nickname}/password:
+    post:
+      operationId: changePassword
+      tags: [users]
+      summary: Change a user's password
+      parameters:
+        - name: nickname
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasswordInput"
+      responses:
+        "200":
+          description: Changed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+        "400":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 components:
   schemas:
     HealthStatus:
@@ -33,4 +557,230 @@ components:
           type: string
       required:
         - status
-
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+      required:
+        - error
+    OkResponse:
+      type: object
+      properties:
+        ok:
+          type: boolean
+      required:
+        - ok
+    RegisterInput:
+      type: object
+      required: [nickname, password]
+      properties:
+        nickname:
+          type: string
+          minLength: 1
+        password:
+          type: string
+          minLength: 1
+        grade:
+          type: string
+        direction:
+          type: string
+    LoginInput:
+      type: object
+      required: [nickname, password]
+      properties:
+        nickname:
+          type: string
+          minLength: 1
+        password:
+          type: string
+          minLength: 1
+    ActorInput:
+      type: object
+      required: [nickname]
+      properties:
+        nickname:
+          type: string
+    CurrentUser:
+      type: object
+      required: [nickname, isAdmin, coins, uploads, reputation, unlocked, likedMaterials, grade, direction]
+      properties:
+        nickname:
+          type: string
+        isAdmin:
+          type: boolean
+        coins:
+          type: integer
+        uploads:
+          type: integer
+        reputation:
+          type: integer
+        unlocked:
+          type: array
+          items:
+            type: integer
+        likedMaterials:
+          type: array
+          items:
+            type: integer
+        grade:
+          type: string
+        direction:
+          type: string
+    AuthResult:
+      type: object
+      required: [user]
+      properties:
+        user:
+          $ref: "#/components/schemas/CurrentUser"
+    PublicUser:
+      type: object
+      required: [nickname, coins, uploads, reputation]
+      properties:
+        nickname:
+          type: string
+        coins:
+          type: integer
+        uploads:
+          type: integer
+        reputation:
+          type: integer
+    Material:
+      type: object
+      required: [id, title, subject, grade, year, professor, date, uploader, coins, type, likes, downloads, hot, desc]
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        subject:
+          type: string
+        grade:
+          type: string
+        year:
+          type: string
+        professor:
+          type: string
+        date:
+          type: string
+        uploader:
+          type: string
+        coins:
+          type: integer
+        type:
+          type: string
+        likes:
+          type: integer
+        downloads:
+          type: integer
+        hot:
+          type: boolean
+        desc:
+          type: string
+    MaterialInput:
+      type: object
+      required: [title, subject, type, uploader]
+      properties:
+        title:
+          type: string
+          minLength: 1
+        subject:
+          type: string
+        grade:
+          type: string
+        year:
+          type: string
+        professor:
+          type: string
+        date:
+          type: string
+        type:
+          type: string
+        desc:
+          type: string
+        uploader:
+          type: string
+        fileData:
+          type: string
+    UploadResult:
+      type: object
+      required: [material, user]
+      properties:
+        material:
+          $ref: "#/components/schemas/Material"
+        user:
+          $ref: "#/components/schemas/CurrentUser"
+    FileData:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: string
+    Report:
+      type: object
+      required: [id, materialId, materialTitle, reportedBy, reason, date]
+      properties:
+        id:
+          type: integer
+        materialId:
+          type: integer
+        materialTitle:
+          type: string
+        reportedBy:
+          type: string
+        reason:
+          type: string
+        date:
+          type: string
+    ReportInput:
+      type: object
+      required: [materialId, materialTitle, reportedBy, reason]
+      properties:
+        materialId:
+          type: integer
+        materialTitle:
+          type: string
+        reportedBy:
+          type: string
+        reason:
+          type: string
+    SubjectInput:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+    PriceInput:
+      type: object
+      required: [coins, nickname]
+      properties:
+        coins:
+          type: integer
+          minimum: 1
+        nickname:
+          type: string
+    NicknameInput:
+      type: object
+      required: [newNickname]
+      properties:
+        newNickname:
+          type: string
+          minLength: 3
+    PasswordInput:
+      type: object
+      required: [oldPassword, newPassword]
+      properties:
+        oldPassword:
+          type: string
+        newPassword:
+          type: string
+          minLength: 4
+    Settings:
+      type: object
+      required: [defaultPrice, currentYear]
+      properties:
+        defaultPrice:
+          type: integer
+        currentYear:
+          type: string

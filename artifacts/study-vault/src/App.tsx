@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
+import * as api from "./api";
 
 // ========== CONSTANTS ==========
 const ADMIN_NICKNAME = "studyvault";
-const ADMIN_PASSWORD = "admin123";
 
 const GRADE_OPTIONS = [
   "1a", "1b", "2a", "2b", "3a", "3b", "4a", "4b",
@@ -48,29 +48,9 @@ const ACHIEVEMENTS = [
 // ========== TYPES ==========
 interface Material { id: number; title: string; subject: string; grade: string; year: string; professor: string; date: string; uploader: string; coins: number; type: string; likes: number; downloads: number; hot: boolean; desc: string; }
 interface User { nickname: string; isAdmin: boolean; coins: number; uploads: number; reputation: number; unlocked: number[]; likedMaterials: number[]; grade: string; direction: string; }
-interface AccountData { password: string; grade: string; direction: string; coins: number; uploads: number; reputation: number; unlocked: number[]; likedMaterials: number[]; }
 interface Report { id: number; materialId: number; materialTitle: string; reportedBy: string; reason: string; date: string; }
 
-// ========== LS HELPERS ==========
-function loadAccounts(): Record<string, AccountData> {
-  try { return JSON.parse(localStorage.getItem("sv_accounts") || "{}"); } catch { return {}; }
-}
-function saveAccounts(a: Record<string, AccountData>) { localStorage.setItem("sv_accounts", JSON.stringify(a)); }
-function loadMaterials(): Material[] {
-  try {
-    const m = JSON.parse(localStorage.getItem("sv_materials") || "null");
-    if (!m) { localStorage.setItem("sv_materials", JSON.stringify([])); return []; }
-    return m;
-  } catch { return []; }
-}
-function saveMaterials(m: Material[]) { localStorage.setItem("sv_materials", JSON.stringify(m)); }
-function loadReports(): Report[] {
-  try { return JSON.parse(localStorage.getItem("sv_reports") || "[]"); } catch { return []; }
-}
-function saveReports(r: Report[]) { localStorage.setItem("sv_reports", JSON.stringify(r)); }
-function loadFileData(id: number): string | null { return localStorage.getItem(`sv_file_${id}`); }
-function saveFileData(id: number, data: string) { try { localStorage.setItem(`sv_file_${id}`, data); } catch { /* storage full */ } }
-function deleteFileData(id: number) { localStorage.removeItem(`sv_file_${id}`); }
+// ========== FILE HELPERS ==========
 function readFileAsBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -103,23 +83,6 @@ function addCoinEvent(nick: string, event: Omit<CoinEvent, "ts" | "date">) {
   saveCoinHistory(nick, events);
 }
 
-function loadSubjects(): string[] {
-  try {
-    const s = JSON.parse(localStorage.getItem("sv_subjects") || "null");
-    if (!s) { localStorage.setItem("sv_subjects", JSON.stringify(DEFAULT_SUBJECTS)); return [...DEFAULT_SUBJECTS]; }
-    return s;
-  } catch { return [...DEFAULT_SUBJECTS]; }
-}
-function saveSubjects(s: string[]) { localStorage.setItem("sv_subjects", JSON.stringify(s)); }
-function loadSettings(): { defaultPrice: number; currentYear: string } {
-  try {
-    const s = JSON.parse(localStorage.getItem("sv_settings") || "null");
-    if (!s) { const def = { defaultPrice: 5, currentYear: "2024/25" }; localStorage.setItem("sv_settings", JSON.stringify(def)); return def; }
-    return s;
-  } catch { return { defaultPrice: 5, currentYear: "2024/25" }; }
-}
-function saveSettings(s: { defaultPrice: number; currentYear: string }) { localStorage.setItem("sv_settings", JSON.stringify(s)); }
-
 // ========== UTILS ==========
 function getGrad(name: string): string {
   let hash = 0;
@@ -144,7 +107,9 @@ export default function App() {
   const [loginError, setLoginError] = useState("");
   const [materials, setMaterials] = useState<Material[]>([]);
   const [subjects, setSubjects] = useState<string[]>([]);
-  const [settings, setSettings] = useState(loadSettings());
+  const [reports, setReports] = useState<Report[]>([]);
+  const [accounts, setAccounts] = useState<api.ApiPublicUser[]>([]);
+  const [settings, setSettings] = useState<api.ApiSettings>({ defaultPrice: 5, currentYear: "2024/25" });
   const [searchQuery, setSearchQuery] = useState("");
   const [filterSubject, setFilterSubject] = useState("Svi");
   const [filterUnlocked, setFilterUnlocked] = useState(false);
@@ -165,86 +130,90 @@ export default function App() {
 
   const refresh = () => setTick(t => t + 1);
 
-  const reloadUser = (nick: string) => {
-    const accounts = loadAccounts();
-    if (nick === ADMIN_NICKNAME) {
-      if (accounts[nick]) setUser({ nickname: nick, isAdmin: true, ...accounts[nick] });
-      return;
-    }
-    if (accounts[nick]) setUser({ nickname: nick, isAdmin: false, ...accounts[nick] });
+  const reloadUser = async (nick: string) => {
+    try {
+      const { user: u } = await api.getMe(nick);
+      setUser(u);
+    } catch { /* ignore */ }
   };
 
+  const loadData = async () => {
+    try {
+      const [mats, subs, sett, accs] = await Promise.all([
+        api.listMaterials(),
+        api.listSubjects(),
+        api.getSettings(),
+        api.listUsers(),
+      ]);
+      setMaterials(mats);
+      setSubjects(subs);
+      setSettings(sett);
+      setAccounts(accs);
+    } catch { /* ignore */ }
+  };
+
+  const loadAdminData = async () => {
+    try {
+      setReports(await api.listReports());
+    } catch { /* ignore */ }
+  };
+
+  // Restore session on mount
   useEffect(() => {
-    // Clear old seed data if present (version migration)
-    const dataVersion = localStorage.getItem("sv_data_version");
-    if (dataVersion !== "3") {
-      localStorage.removeItem("sv_materials");
-      localStorage.removeItem("sv_subjects");
-      localStorage.setItem("sv_data_version", "3");
-    }
     const nick = localStorage.getItem("sv_session");
     if (!nick) return;
-    const accounts = loadAccounts();
-    if (nick === ADMIN_NICKNAME) {
-      if (!accounts[ADMIN_NICKNAME]) {
-        accounts[ADMIN_NICKNAME] = { password: ADMIN_PASSWORD, grade: "Admin", direction: "Admin", coins: 0, uploads: 0, reputation: 0, unlocked: [], likedMaterials: [] };
-        saveAccounts(accounts);
+    (async () => {
+      try {
+        const { user: u } = await api.getMe(nick);
+        setUser(u);
+        setAuthed(true);
+      } catch {
+        localStorage.removeItem("sv_session");
       }
-      setAuthed(true);
-      setUser({ nickname: ADMIN_NICKNAME, isAdmin: true, ...accounts[ADMIN_NICKNAME] });
-      return;
-    }
-    if (accounts[nick]) {
-      setAuthed(true);
-      setUser({ nickname: nick, isAdmin: false, ...accounts[nick] });
-    }
+    })();
   }, []);
 
+  // Reload shared data whenever something changes
   useEffect(() => {
-    setMaterials(loadMaterials());
-    setSubjects(loadSubjects());
-    setSettings(loadSettings());
+    if (!authed) return;
+    void loadData();
+    if (isAdmin()) void loadAdminData();
   }, [tick, authed, page]);
 
-  const isAdmin = () => user?.isAdmin === true;
+  function isAdmin() { return user?.isAdmin === true; }
   const nav = (p: string) => { setPage(p); window.scrollTo(0, 0); };
 
   // ===== AUTH HANDLERS =====
-  const doLogin = (nick: string, pass: string) => {
+  const doLogin = async (nick: string, pass: string) => {
     if (!nick || !pass) { setLoginError("Upiši nickname i lozinku."); return; }
-    if (nick === ADMIN_NICKNAME && pass === ADMIN_PASSWORD) {
-      const accounts = loadAccounts();
-      if (!accounts[ADMIN_NICKNAME]) {
-        accounts[ADMIN_NICKNAME] = { password: ADMIN_PASSWORD, grade: "Admin", direction: "Admin", coins: 0, uploads: 0, reputation: 0, unlocked: [], likedMaterials: [] };
-        saveAccounts(accounts);
-      }
-      localStorage.setItem("sv_session", ADMIN_NICKNAME);
+    try {
+      const { user: u } = await api.login(nick, pass);
+      localStorage.setItem("sv_session", u.nickname);
+      setUser(u);
       setAuthed(true);
-      setUser({ nickname: ADMIN_NICKNAME, isAdmin: true, ...accounts[ADMIN_NICKNAME] });
-      setLoginError(""); setPage("home"); showToast("Dobrodošao, Admin! 👑", "success"); return;
+      setLoginError(""); setPage("home");
+      showToast(u.isAdmin ? "Dobrodošao, Admin! 👑" : `Dobrodošao, ${u.nickname}! 🎉`, "success");
+    } catch (e) {
+      setLoginError(e instanceof Error ? e.message : "Pogrešan nickname ili lozinka.");
     }
-    const accounts = loadAccounts();
-    if (!accounts[nick] || accounts[nick].password !== pass) { setLoginError("Pogrešan nickname ili lozinka."); return; }
-    localStorage.setItem("sv_session", nick);
-    setAuthed(true);
-    setUser({ nickname: nick, isAdmin: false, ...accounts[nick] });
-    setLoginError(""); setPage("home"); showToast(`Dobrodošao, ${nick}! 🎉`, "success");
   };
 
-  const doRegister = (nick: string, pass: string, pass2: string, grade: string) => {
+  const doRegister = async (nick: string, pass: string, pass2: string, grade: string) => {
     if (!nick || nick.length < 3) { setLoginError("Nickname mora imati min. 3 znaka."); return; }
     if (nick.toLowerCase() === ADMIN_NICKNAME) { setLoginError("Taj nickname nije dostupan."); return; }
     if (!pass || pass.length < 4) { setLoginError("Lozinka mora imati min. 4 znaka."); return; }
     if (pass !== pass2) { setLoginError("Lozinke se ne podudaraju."); return; }
-    const accounts = loadAccounts();
-    if (accounts[nick]) { setLoginError("Nickname je već zauzet."); return; }
-    accounts[nick] = { password: pass, grade: grade || "1. razred", direction: "Učenik", coins: 50, uploads: 0, reputation: 0, unlocked: [], likedMaterials: [] };
-    saveAccounts(accounts);
-    addCoinEvent(nick, { icon: "📝", name: "Registracija bonus", amount: "+50", plus: true });
-    localStorage.setItem("sv_session", nick);
-    setAuthed(true);
-    setUser({ nickname: nick, isAdmin: false, ...accounts[nick] });
-    setLoginError(""); setPage("home"); showToast("Registracija uspješna! Dobivaš +50 💰", "success");
+    try {
+      const { user: u } = await api.register(nick, pass, grade || "1. razred");
+      addCoinEvent(u.nickname, { icon: "📝", name: "Registracija bonus", amount: "+50", plus: true });
+      localStorage.setItem("sv_session", u.nickname);
+      setUser(u);
+      setAuthed(true);
+      setLoginError(""); setPage("home");
+      showToast("Registracija uspješna! Dobivaš +50 💰", "success");
+    } catch (e) {
+      setLoginError(e instanceof Error ? e.message : "Registracija nije uspjela.");
+    }
   };
 
   const doLogout = () => {
@@ -252,106 +221,89 @@ export default function App() {
     setAuthed(false); setUser(null); setPage("home"); setLoginMode("login"); setLoginError("");
   };
 
-  const doUnlock = (m: Material) => {
+  const doUnlock = async (m: Material) => {
     if (!user || isAdmin()) return;
     if ((user.unlocked || []).includes(m.id)) { showToast("Materijal je već otključan!", "info"); return; }
     if (user.coins < m.coins) { showToast("Nemaš dovoljno coina!", "error"); return; }
-    const accounts = loadAccounts();
     const nick = user.nickname;
-    accounts[nick].coins -= m.coins;
-    if (!accounts[nick].unlocked) accounts[nick].unlocked = [];
-    accounts[nick].unlocked.push(m.id);
-    addCoinEvent(nick, { icon: "🔒", name: `Otključano: ${m.title}`, amount: `-${m.coins}`, plus: false });
-    // Give +2 coins to uploader when someone downloads their content
-    if (m.uploader && m.uploader !== nick && accounts[m.uploader]) {
-      accounts[m.uploader].coins = (accounts[m.uploader].coins || 0) + 2;
-      addCoinEvent(m.uploader, { icon: "⬇️", name: `Download: ${m.title}`, amount: "+2", plus: true });
+    try {
+      const { user: u } = await api.unlockMaterial(m.id, nick);
+      setUser(u);
+      addCoinEvent(nick, { icon: "🔒", name: `Otključano: ${m.title}`, amount: `-${m.coins}`, plus: false });
+      setUnlockTarget(null);
+      showToast(`Materijal otključan! Potrošeno -${m.coins} 💰`, "success");
+      refresh();
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : "Greška pri otključavanju.", "error");
     }
-    saveAccounts(accounts);
-    setUnlockTarget(null);
-    reloadUser(nick);
-    showToast(`Materijal otključan! Potrošeno -${m.coins} 💰`, "success");
-    refresh();
   };
 
-  const doDownload = (id: number) => {
-    const mats = loadMaterials();
-    const idx = mats.findIndex(x => x.id === id);
-    if (idx !== -1) { mats[idx].downloads++; saveMaterials(mats); }
-    refresh();
+  const doDownload = async (id: number) => {
+    try {
+      await api.downloadMaterial(id);
+      refresh();
+    } catch { /* ignore */ }
   };
 
-  const doLike = (m: Material) => {
+  const doLike = async (m: Material) => {
     if (!user || isAdmin()) return;
     const nick = user.nickname;
     if (m.uploader === nick) { showToast("Ne možeš lajkati vlastiti materijal.", "info"); return; }
-    const accounts = loadAccounts();
-    const liked = accounts[nick]?.likedMaterials || [];
-    if (liked.includes(m.id)) { showToast("Već si lajkao ovaj materijal.", "info"); return; }
-    liked.push(m.id);
-    accounts[nick].likedMaterials = liked;
-    saveAccounts(accounts);
-    const mats = loadMaterials();
-    const idx = mats.findIndex(x => x.id === m.id);
-    if (idx !== -1) { mats[idx].likes++; saveMaterials(mats); }
-    reloadUser(nick);
-    refresh();
-    showToast("❤️ Lajkano!", "success");
+    if ((user.likedMaterials || []).includes(m.id)) { showToast("Već si lajkao ovaj materijal.", "info"); return; }
+    try {
+      const { user: u } = await api.likeMaterial(m.id, nick);
+      setUser(u);
+      refresh();
+      showToast("❤️ Lajkano!", "success");
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : "Greška pri lajkanju.", "error");
+    }
   };
 
-  const doReport = (m: Material, reason: string) => {
+  const doReport = async (m: Material, reason: string) => {
     if (!user || isAdmin()) return;
-    const reports = loadReports();
-    const alreadyReported = reports.some(r => r.materialId === m.id && r.reportedBy === user.nickname);
-    if (alreadyReported) { showToast("Već si prijavio ovaj materijal.", "info"); return; }
-    reports.push({ id: Date.now(), materialId: m.id, materialTitle: m.title, reportedBy: user.nickname, reason, date: new Date().toLocaleDateString("hr-HR") });
-    saveReports(reports);
-    setReportTarget(null);
-    showToast("Materijal prijavljen adminu. Hvala!", "success");
+    try {
+      await api.createReport({ materialId: m.id, materialTitle: m.title, reportedBy: user.nickname, reason });
+      setReportTarget(null);
+      showToast("Materijal prijavljen adminu. Hvala!", "success");
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : "Greška pri prijavi.", "error");
+    }
   };
 
   const doUpload = async (form: { subject: string; grade: string; year: string; professor: string; date: string; title: string; desc: string }, fileObj: File | null) => {
     if (!form.title) { showToast("Upiši naslov materijala!", "error"); return; }
     if (!form.subject) { showToast("Odaberi predmet!", "error"); return; }
     if (!form.grade) { showToast("Odaberi razred!", "error"); return; }
+    if (!user) return;
     const ext = (uploadFile || "").split(".").pop()?.toLowerCase() || "pdf";
     const typeMap: Record<string, string> = { pdf:"pdf", doc:"doc", docx:"doc", ppt:"ppt", pptx:"ppt", jpg:"img", jpeg:"img", png:"img", gif:"img", mp4:"vid", zip:"zip" };
     const type = typeMap[ext] || "pdf";
-    const id = Date.now();
-    const mats = loadMaterials();
-    mats.push({ id, ...form, year: form.year || settings.currentYear, uploader: user?.nickname || "", coins: settings.defaultPrice, type, likes: 0, downloads: 0, hot: false });
-    saveMaterials(mats);
+    let fileData: string | undefined;
     if (fileObj) {
-      try {
-        const dataUrl = await readFileAsBase64(fileObj);
-        saveFileData(id, dataUrl);
-      } catch { /* ignore if too large */ }
+      try { fileData = await readFileAsBase64(fileObj); } catch { /* ignore if too large */ }
     }
-    let toastMsg = "Gradivo objavljeno! Zarađeno +10 💰";
-    if (user) {
-      const accounts = loadAccounts();
-      const nick = user.nickname;
-      if (accounts[nick]) {
-        accounts[nick].coins = (accounts[nick].coins || 0) + 10;
-        accounts[nick].uploads = (accounts[nick].uploads || 0) + 1;
-        accounts[nick].reputation = (accounts[nick].reputation || 0) + 20;
-        if (!accounts[nick].unlocked) accounts[nick].unlocked = [];
-        accounts[nick].unlocked.push(id);
-        const newUploads = accounts[nick].uploads;
-        addCoinEvent(nick, { icon: "📤", name: `Upload: ${form.title || "gradivo"}`, amount: "+10", plus: true });
-        if (newUploads > 0 && newUploads % 10 === 0) {
-          accounts[nick].coins += 50;
-          toastMsg = `Gradivo objavljeno! +10 💰 + bonus +50 💰 za ${newUploads} uploada! 🎉`;
-          addCoinEvent(nick, { icon: "🚀", name: `Bonus za ${newUploads} objava`, amount: "+50", plus: true });
-        }
-        saveAccounts(accounts);
-        reloadUser(nick);
+    try {
+      const { user: u } = await api.createMaterial({
+        title: form.title, subject: form.subject, grade: form.grade,
+        year: form.year || settings.currentYear, professor: form.professor,
+        date: form.date, type, desc: form.desc, uploader: user.nickname, fileData,
+      });
+      const nick = u.nickname;
+      addCoinEvent(nick, { icon: "📤", name: `Upload: ${form.title || "gradivo"}`, amount: "+10", plus: true });
+      let toastMsg = "Gradivo objavljeno! Zarađeno +10 💰";
+      if (u.uploads > 0 && u.uploads % 10 === 0) {
+        toastMsg = `Gradivo objavljeno! +10 💰 + bonus +50 💰 za ${u.uploads} uploada! 🎉`;
+        addCoinEvent(nick, { icon: "🚀", name: `Bonus za ${u.uploads} objava`, amount: "+50", plus: true });
       }
+      setUser(u);
+      setUploadFile(null);
+      setPage("home");
+      showToast(toastMsg, "success");
+      refresh();
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : "Greška pri objavi.", "error");
     }
-    setUploadFile(null);
-    setPage("home");
-    showToast(toastMsg, "success");
-    refresh();
   };
 
   if (!authed) return <LoginPage mode={loginMode} setMode={setLoginMode} error={loginError} onLogin={doLogin} onRegister={doRegister} />;
@@ -361,9 +313,9 @@ export default function App() {
       case "home": return <HomePage user={user!} materials={materials} isAdmin={isAdmin()} nav={nav} showToast={showToast} setUnlockTarget={setUnlockTarget} setReportTarget={setReportTarget} setImageViewer={setImageViewer} doLike={doLike} doDownload={doDownload} />;
       case "explore": return <ExplorePage user={user!} materials={materials} isAdmin={isAdmin()} searchQuery={searchQuery} setSearchQuery={setSearchQuery} filterSubject={filterSubject} setFilterSubject={setFilterSubject} filterUnlocked={filterUnlocked} setFilterUnlocked={setFilterUnlocked} subjects={subjects} setUnlockTarget={setUnlockTarget} setReportTarget={setReportTarget} setImageViewer={setImageViewer} showToast={showToast} doLike={doLike} doDownload={doDownload} />;
       case "upload": return <UploadPage subjects={subjects} settings={settings} uploadFile={uploadFile} setUploadFile={setUploadFile} fileInputRef={fileInputRef} onSubmit={doUpload} />;
-      case "leaderboard": return <LeaderboardPage />;
-      case "profile": return <ProfilePage user={user!} materials={materials} isAdmin={isAdmin()} showToast={showToast} refresh={refresh} reloadUser={reloadUser} />;
-      case "admin": return isAdmin() ? <AdminPage materials={materials} subjects={subjects} settings={settings} activeTab={activeAdminTab} setActiveTab={setActiveAdminTab} showToast={showToast} refresh={refresh} setSettings={setSettings} /> : <HomePage user={user!} materials={materials} isAdmin={isAdmin()} nav={nav} showToast={showToast} setUnlockTarget={setUnlockTarget} setReportTarget={setReportTarget} setImageViewer={setImageViewer} doLike={doLike} doDownload={doDownload} />;
+      case "leaderboard": return <LeaderboardPage accounts={accounts} />;
+      case "profile": return <ProfilePage user={user!} materials={materials} isAdmin={isAdmin()} showToast={showToast} refresh={refresh} reloadUser={reloadUser} onSessionChange={(nick: string) => localStorage.setItem("sv_session", nick)} />;
+      case "admin": return isAdmin() ? <AdminPage materials={materials} subjects={subjects} settings={settings} reports={reports} accounts={accounts} activeTab={activeAdminTab} setActiveTab={setActiveAdminTab} showToast={showToast} refresh={refresh} setSettings={setSettings} /> : <HomePage user={user!} materials={materials} isAdmin={isAdmin()} nav={nav} showToast={showToast} setUnlockTarget={setUnlockTarget} setReportTarget={setReportTarget} setImageViewer={setImageViewer} doLike={doLike} doDownload={doDownload} />;
       case "docs": return isAdmin() ? <DocsPage /> : <HomePage user={user!} materials={materials} isAdmin={isAdmin()} nav={nav} showToast={showToast} setUnlockTarget={setUnlockTarget} setReportTarget={setReportTarget} setImageViewer={setImageViewer} doLike={doLike} doDownload={doDownload} />;
       default: return <HomePage user={user!} materials={materials} isAdmin={isAdmin()} nav={nav} showToast={showToast} setUnlockTarget={setUnlockTarget} setReportTarget={setReportTarget} setImageViewer={setImageViewer} doLike={doLike} doDownload={doDownload} />;
     }
@@ -519,9 +471,13 @@ function TrendingCard({ m, rank, rankColor, user, isAdmin, onLike }: { m: Materi
 
   useEffect(() => {
     if (m.type === "img") {
-      const data = loadFileData(m.id);
-      if (data) setThumbUrl(data);
+      let cancelled = false;
+      api.getMaterialFile(m.id).then(({ data }) => {
+        if (!cancelled && data) setThumbUrl(data);
+      }).catch(() => { /* no file */ });
+      return () => { cancelled = true; };
     }
+    return undefined;
   }, [m.id, m.type]);
 
   return (
@@ -642,21 +598,27 @@ function MaterialCard({ m, user, isAdmin, onUnlock, onReport, onViewImage, onLik
 
   useEffect(() => {
     if (m.type === "img") {
-      const data = loadFileData(m.id);
-      if (data) setThumbUrl(data);
+      let cancelled = false;
+      api.getMaterialFile(m.id).then(({ data }) => {
+        if (!cancelled && data) setThumbUrl(data);
+      }).catch(() => { /* no file */ });
+      return () => { cancelled = true; };
     }
+    return undefined;
   }, [m.id, m.type]);
 
-  const handleDownload = () => {
-    const data = loadFileData(m.id);
+  const handleDownload = async () => {
+    let data: string | null = null;
+    try { data = (await api.getMaterialFile(m.id)).data; } catch { /* none */ }
     if (!data) { showToast("Datoteka nije dostupna za preuzimanje.", "error"); return; }
     downloadFromBase64(data, m.title + "." + m.type);
     if (onDownload) onDownload(m.id);
     showToast("Preuzimanje započeto!", "success");
   };
 
-  const handleView = () => {
-    const data = loadFileData(m.id);
+  const handleView = async () => {
+    let data: string | null = null;
+    try { data = (await api.getMaterialFile(m.id)).data; } catch { /* none */ }
     if (!data) { showToast("Slika nije dostupna za prikaz.", "error"); return; }
     if (onViewImage) onViewImage({ url: data, title: m.title, id: m.id });
   };
@@ -881,11 +843,9 @@ function UploadPage({ subjects, settings, uploadFile, setUploadFile, fileInputRe
 }
 
 // ========== LEADERBOARD PAGE ==========
-function LeaderboardPage() {
-  const accounts = loadAccounts();
-  const users = Object.entries(accounts)
-    .filter(([nick]) => nick !== "studyvault")
-    .map(([nick, data]: [string, AccountData]) => ({ nickname: nick, ...data }))
+function LeaderboardPage({ accounts }: { accounts: api.ApiPublicUser[] }) {
+  const users = [...accounts]
+    .filter((u) => u.nickname !== "studyvault")
     .sort((a, b) => b.coins - a.coins);
   const rankColors = ["#f59e0b", "#94a3b8", "#d97706"];
   const rankLabels = ["🥇", "🥈", "🥉"];
@@ -939,7 +899,7 @@ function LeaderboardPage() {
 }
 
 // ========== PROFILE PAGE ==========
-function ProfilePage({ user, materials, isAdmin, showToast, refresh, reloadUser }: any) {
+function ProfilePage({ user, materials, isAdmin, showToast, refresh, reloadUser, onSessionChange }: any) {
   const myMaterials = materials.filter((m: Material) => m.uploader === user.nickname);
   const totalLikes = myMaterials.reduce((s: number, m: Material) => s + (m.likes || 0), 0);
   const totalDownloads = myMaterials.reduce((s: number, m: Material) => s + (m.downloads || 0), 0);
@@ -959,35 +919,38 @@ function ProfilePage({ user, materials, isAdmin, showToast, refresh, reloadUser 
   const newPassRef = useRef<HTMLInputElement>(null);
   const newPass2Ref = useRef<HTMLInputElement>(null);
 
-  const changeNickname = () => {
+  const changeNickname = async () => {
     const newNick = newNickRef.current?.value?.trim();
     if (!newNick || newNick.length < 3) { showToast("Nickname mora imati min. 3 znaka!", "error"); return; }
     if (newNick.toLowerCase() === ADMIN_NICKNAME) { showToast("Taj nickname nije dostupan!", "error"); return; }
-    const accounts = loadAccounts();
-    if (accounts[newNick]) { showToast("Nickname je već zauzet!", "error"); return; }
-    const oldNick = user.nickname;
-    accounts[newNick] = accounts[oldNick];
-    delete accounts[oldNick];
-    saveAccounts(accounts);
-    localStorage.setItem("sv_session", newNick);
-    reloadUser(newNick);
-    showToast("Nickname promijenjen!", "success");
-    refresh();
+    try {
+      const { user: u } = await api.changeNickname(user.nickname, newNick);
+      if (onSessionChange) onSessionChange(u.nickname);
+      await reloadUser(u.nickname);
+      if (newNickRef.current) newNickRef.current.value = "";
+      showToast("Nickname promijenjen!", "success");
+      refresh();
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : "Greška pri promjeni nicknamea.", "error");
+    }
   };
 
-  const changePassword = () => {
+  const changePassword = async () => {
     const oldPass = oldPassRef.current?.value;
     const newPass = newPassRef.current?.value;
     const newPass2 = newPass2Ref.current?.value;
     if (!oldPass || !newPass || !newPass2) { showToast("Ispuni sva polja!", "error"); return; }
-    const accounts = loadAccounts();
-    const nick = user.nickname;
-    if (!accounts[nick] || accounts[nick].password !== oldPass) { showToast("Stara lozinka nije ispravna!", "error"); return; }
     if (newPass.length < 4) { showToast("Nova lozinka mora imati min. 4 znaka!", "error"); return; }
     if (newPass !== newPass2) { showToast("Lozinke se ne podudaraju!", "error"); return; }
-    accounts[nick].password = newPass;
-    saveAccounts(accounts);
-    showToast("Lozinka promijenjena!", "success");
+    try {
+      await api.changePassword(user.nickname, oldPass, newPass);
+      if (oldPassRef.current) oldPassRef.current.value = "";
+      if (newPassRef.current) newPassRef.current.value = "";
+      if (newPass2Ref.current) newPass2Ref.current.value = "";
+      showToast("Lozinka promijenjena!", "success");
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : "Greška pri promjeni lozinke.", "error");
+    }
   };
 
   const coinHistory = loadCoinHistory(user.nickname);
@@ -1075,10 +1038,8 @@ function ProfilePage({ user, materials, isAdmin, showToast, refresh, reloadUser 
 }
 
 // ========== ADMIN PAGE ==========
-function AdminPage({ materials, subjects, settings, activeTab, setActiveTab, showToast, refresh, setSettings }: any) {
-  const accounts = loadAccounts();
-  const reports = loadReports();
-  const totalCoins = Object.values(accounts).reduce((s: number, a: any) => s + (a.coins || 0), 0);
+function AdminPage({ materials, subjects, settings, reports, accounts, activeTab, setActiveTab, showToast, refresh, setSettings }: any) {
+  const totalCoins = (accounts as api.ApiPublicUser[]).reduce((s: number, a) => s + (a.coins || 0), 0);
   const [priceVal, setPriceVal] = useState(String(settings.defaultPrice));
   const [yearVal, setYearVal] = useState(String(settings.currentYear));
   const newSubjectRef = useRef<HTMLInputElement>(null);
@@ -1086,65 +1047,87 @@ function AdminPage({ materials, subjects, settings, activeTab, setActiveTab, sho
 
   const tabLabels: Record<string, string> = { overview: "📊 Pregled", users: "👥 Korisnici", content: "📚 Sadržaj", subjects: "📖 Predmeti", settings: "⚙️ Postavke" };
 
-  const deleteUser = (nick: string) => {
+  const deleteUser = async (nick: string) => {
     if (!confirm(`Obrisati korisnika ${nick}?`)) return;
-    const accs = loadAccounts();
-    delete accs[nick];
-    saveAccounts(accs);
-    if (localStorage.getItem("sv_session") === nick) localStorage.removeItem("sv_session");
-    showToast(`Korisnik ${nick} obrisan.`, "success");
-    refresh();
+    try {
+      await api.deleteUser(nick);
+      showToast(`Korisnik ${nick} obrisan.`, "success");
+      refresh();
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : "Greška pri brisanju.", "error");
+    }
   };
 
-  const deleteMaterial = (id: number) => {
+  const deleteMaterial = async (id: number) => {
     if (!confirm("Obrisati ovaj materijal?")) return;
-    saveMaterials(loadMaterials().filter((m: Material) => m.id !== id));
-    deleteFileData(id);
-    showToast("Materijal obrisan.", "success");
-    refresh();
+    try {
+      await api.deleteMaterial(id, ADMIN_NICKNAME);
+      showToast("Materijal obrisan.", "success");
+      refresh();
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : "Greška pri brisanju.", "error");
+    }
   };
 
-  const savePrice = (id: number) => {
+  const savePrice = async (id: number) => {
     const val = parseInt(priceRefs.current[id]?.value || "");
     if (!val || val < 1) { showToast("Nevažeća cijena!", "error"); return; }
-    const mats = loadMaterials();
-    const idx = mats.findIndex((m: Material) => m.id === id);
-    if (idx !== -1) { mats[idx].coins = val; saveMaterials(mats); showToast("Cijena ažurirana!", "success"); refresh(); }
+    try {
+      await api.updateMaterialPrice(id, val, ADMIN_NICKNAME);
+      showToast("Cijena ažurirana!", "success");
+      refresh();
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : "Greška pri ažuriranju.", "error");
+    }
   };
 
-  const addSubject = () => {
+  const addSubject = async () => {
     const val = newSubjectRef.current?.value?.trim();
     if (!val) { showToast("Upiši naziv predmeta!", "error"); return; }
-    const subs = loadSubjects();
-    if (subs.includes(val)) { showToast("Predmet već postoji!", "error"); return; }
-    subs.push(val);
-    saveSubjects(subs);
-    if (newSubjectRef.current) newSubjectRef.current.value = "";
-    showToast(`Predmet "${val}" dodan!`, "success");
-    refresh();
+    if (subjects.includes(val)) { showToast("Predmet već postoji!", "error"); return; }
+    try {
+      await api.createSubject(val);
+      if (newSubjectRef.current) newSubjectRef.current.value = "";
+      showToast(`Predmet "${val}" dodan!`, "success");
+      refresh();
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : "Greška pri dodavanju.", "error");
+    }
   };
 
-  const saveDefaultPrice = () => {
+  const saveDefaultPrice = async () => {
     const val = parseInt(priceVal);
     if (!val || val < 1) { showToast("Nevažeća vrijednost!", "error"); return; }
-    const s = { ...settings, defaultPrice: val };
-    saveSettings(s); setSettings(s);
-    showToast("Defaultna cijena ažurirana!", "success");
+    try {
+      const s = await api.updateSettings({ ...settings, defaultPrice: val });
+      setSettings(s);
+      showToast("Defaultna cijena ažurirana!", "success");
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : "Greška pri spremanju.", "error");
+    }
   };
 
-  const saveCurrentYear = () => {
+  const saveCurrentYear = async () => {
     const val = yearVal.trim();
     if (!val) { showToast("Upiši školsku godinu!", "error"); return; }
-    const s = { ...settings, currentYear: val };
-    saveSettings(s); setSettings(s);
-    showToast("Školska godina ažurirana!", "success");
+    try {
+      const s = await api.updateSettings({ ...settings, currentYear: val });
+      setSettings(s);
+      showToast("Školska godina ažurirana!", "success");
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : "Greška pri spremanju.", "error");
+    }
   };
 
-  const deleteSubject = (sub: string) => {
+  const deleteSubject = async (sub: string) => {
     if (!confirm(`Obrisati predmet "${sub}"?`)) return;
-    saveSubjects(loadSubjects().filter((s: string) => s !== sub));
-    showToast(`Predmet "${sub}" obrisan.`, "success");
-    refresh();
+    try {
+      await api.deleteSubject(sub);
+      showToast(`Predmet "${sub}" obrisan.`, "success");
+      refresh();
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : "Greška pri brisanju.", "error");
+    }
   };
 
   const renderTab = () => {
@@ -1153,7 +1136,7 @@ function AdminPage({ materials, subjects, settings, activeTab, setActiveTab, sho
         return (
           <>
             <div className="admin-stats">
-              {[["Ukupno korisnika", Object.keys(accounts).length, "var(--text)"], ["Ukupno materijala", materials.length, "var(--text)"], ["Coini u cirkulaciji", totalCoins, "var(--gold)"], ["Aktivne prijave", reports.length, reports.length > 0 ? "#ef4444" : "var(--text)"]].map(([l, v, c]) => (
+              {[["Ukupno korisnika", accounts.length, "var(--text)"], ["Ukupno materijala", materials.length, "var(--text)"], ["Coini u cirkulaciji", totalCoins, "var(--gold)"], ["Aktivne prijave", reports.length, reports.length > 0 ? "#ef4444" : "var(--text)"]].map(([l, v, c]) => (
                 <div key={String(l)} className="admin-stat">
                   <div className="admin-stat-label">{l}</div>
                   <div className="admin-stat-value" style={{ color: String(c) }}>{v}</div>
@@ -1179,18 +1162,26 @@ function AdminPage({ materials, subjects, settings, activeTab, setActiveTab, sho
                         </div>
                         <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
                           {mat && (
-                            <button className="btn btn-danger btn-sm" onClick={() => {
+                            <button className="btn btn-danger btn-sm" onClick={async () => {
                               if (!confirm(`Obrisati materijal "${mat.title}" i prijavu?`)) return;
-                              saveMaterials(loadMaterials().filter((m: Material) => m.id !== r.materialId));
-                              saveReports(loadReports().filter((rep: Report) => rep.id !== r.id));
-                              showToast("Materijal obrisan, prijava zatvorena.", "success");
-                              refresh();
+                              try {
+                                await api.deleteMaterial(r.materialId, ADMIN_NICKNAME);
+                                await api.deleteReport(r.id);
+                                showToast("Materijal obrisan, prijava zatvorena.", "success");
+                                refresh();
+                              } catch (e) {
+                                showToast(e instanceof Error ? e.message : "Greška pri brisanju.", "error");
+                              }
                             }}>🗑️ Obriši sadržaj</button>
                           )}
-                          <button className="btn btn-secondary btn-sm" onClick={() => {
-                            saveReports(loadReports().filter((rep: Report) => rep.id !== r.id));
-                            showToast("Prijava odbačena.", "success");
-                            refresh();
+                          <button className="btn btn-secondary btn-sm" onClick={async () => {
+                            try {
+                              await api.deleteReport(r.id);
+                              showToast("Prijava odbačena.", "success");
+                              refresh();
+                            } catch (e) {
+                              showToast(e instanceof Error ? e.message : "Greška pri brisanju.", "error");
+                            }
                           }}>✕ Odbaci</button>
                         </div>
                       </div>
@@ -1204,15 +1195,15 @@ function AdminPage({ materials, subjects, settings, activeTab, setActiveTab, sho
           <table className="admin-table">
             <thead><tr><th>Korisnik</th><th>Razred</th><th>Coini</th><th>Uploadi</th><th>Akcija</th></tr></thead>
             <tbody>
-              {Object.entries(accounts).length === 0
+              {(accounts as api.ApiPublicUser[]).filter((a) => a.nickname !== ADMIN_NICKNAME).length === 0
                 ? <tr><td colSpan={5} style={{ textAlign: "center", color: "var(--text3)" }}>Nema registriranih korisnika</td></tr>
-                : Object.entries(accounts).map(([nick, data]: [string, any]) => (
-                  <tr key={nick}>
-                    <td><div style={{ display: "flex", alignItems: "center", gap: 10 }}><div className="avatar avatar-sm" style={{ background: getGrad(nick) }}>{getInitials(nick)}</div>{nick}</div></td>
+                : (accounts as api.ApiPublicUser[]).filter((a) => a.nickname !== ADMIN_NICKNAME).map((data) => (
+                  <tr key={data.nickname}>
+                    <td><div style={{ display: "flex", alignItems: "center", gap: 10 }}><div className="avatar avatar-sm" style={{ background: getGrad(data.nickname) }}>{getInitials(data.nickname)}</div>{data.nickname}</div></td>
                     <td>{data.grade || "—"}</td>
                     <td><span style={{ color: "var(--gold)", fontWeight: 600 }}>💰 {data.coins || 0}</span></td>
                     <td>{data.uploads || 0}</td>
-                    <td><button className="btn btn-danger btn-sm" onClick={() => deleteUser(nick)}>🗑️ Obriši</button></td>
+                    <td><button className="btn btn-danger btn-sm" onClick={() => deleteUser(data.nickname)}>🗑️ Obriši</button></td>
                   </tr>
                 ))}
             </tbody>
@@ -1328,7 +1319,7 @@ function DocsPage() {
       </div>
       <div className="doc-section">
         <div className="doc-h1">StudyVault – Dokumentacija</div>
-        <div className="doc-p">StudyVault je single-page aplikacija za dijeljenje i preuzimanje školskog gradiva. Sve se čuva u <code style={{ background: "var(--bg3)", padding: "2px 6px", borderRadius: 4, fontSize: 12 }}>localStorage</code> preglednika.</div>
+        <div className="doc-p">StudyVault je aplikacija za dijeljenje i preuzimanje školskog gradiva. Svi podaci (korisnici, materijali, datoteke, prijave i postavke) čuvaju se u <code style={{ background: "var(--bg3)", padding: "2px 6px", borderRadius: 4, fontSize: 12 }}>PostgreSQL</code> bazi putem REST API-ja, pa su računi i sadržaj dostupni sa svih uređaja.</div>
         <div className="doc-h2">🔑 Sustav korisnika</div>
         <div className="doc-p">Admin račun: <code style={{ background: "var(--bg3)", padding: "2px 6px", borderRadius: 4, fontSize: 12 }}>studyvault / admin123</code></div>
         <div className="doc-h2">💰 Sustav coina</div>
@@ -1340,11 +1331,11 @@ function DocsPage() {
             ))}
           </tbody>
         </table>
-        <div className="doc-h2">💾 localStorage ključevi</div>
+        <div className="doc-h2">🗄️ Pohrana podataka</div>
         <table className="doc-table">
-          <thead><tr><th>Ključ</th><th>Opis</th></tr></thead>
+          <thead><tr><th>Resurs</th><th>Opis</th></tr></thead>
           <tbody>
-            {[["sv_accounts", "Svi korisnici s lozinkama"], ["sv_session", "Nickname prijavljenog"], ["sv_materials", "Svi materijali"], ["sv_subjects", "Lista predmeta"], ["sv_settings", "Platformske postavke"], ["sv_last_claim", "Datum dnevne nagrade"]].map(([k, d]) => (
+            {[["users", "Korisnici, coini, otključani materijali i lajkovi (PostgreSQL)"], ["materials", "Svi materijali i njihove datoteke (PostgreSQL)"], ["reports", "Prijave korisnika (PostgreSQL)"], ["subjects", "Lista predmeta (PostgreSQL)"], ["settings", "Platformske postavke (PostgreSQL)"], ["sv_session", "Nickname prijavljenog (lokalno u pregledniku)"]].map(([k, d]) => (
               <tr key={k}><td><code style={{ fontSize: 12, color: "var(--accent)" }}>{k}</code></td><td>{d}</td></tr>
             ))}
           </tbody>

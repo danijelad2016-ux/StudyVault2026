@@ -1,0 +1,1 @@
+- [StudyVault auth model](studyvault-auth-model.md) — no tokens; API trusts client-supplied nickname, admin gated only by nickname==="studyvault". Spoofable by design.
