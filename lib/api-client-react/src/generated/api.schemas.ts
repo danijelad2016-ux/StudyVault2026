@@ -91,6 +91,19 @@ export interface MaterialInput {
   fileData?: string;
 }
 
+export interface MaterialEditInput {
+  nickname: string;
+  /** @minLength 1 */
+  title?: string;
+  subject?: string;
+  grade?: string;
+  year?: string;
+  professor?: string;
+  date?: string;
+  desc?: string;
+  type?: string;
+}
+
 export interface UploadResult {
   material: Material;
   user: CurrentUser;

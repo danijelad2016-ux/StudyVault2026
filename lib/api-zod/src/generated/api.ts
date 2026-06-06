@@ -184,6 +184,46 @@ export const DeleteMaterialResponse = zod.object({
 
 
 /**
+ * @summary Edit a material's metadata (admin)
+ */
+export const UpdateMaterialParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+
+
+
+export const UpdateMaterialBody = zod.object({
+  "nickname": zod.string(),
+  "title": zod.string().min(1).optional(),
+  "subject": zod.string().optional(),
+  "grade": zod.string().optional(),
+  "year": zod.string().optional(),
+  "professor": zod.string().optional(),
+  "date": zod.string().optional(),
+  "desc": zod.string().optional(),
+  "type": zod.string().optional()
+})
+
+export const UpdateMaterialResponse = zod.object({
+  "id": zod.number(),
+  "title": zod.string(),
+  "subject": zod.string(),
+  "grade": zod.string(),
+  "year": zod.string(),
+  "professor": zod.string(),
+  "date": zod.string(),
+  "uploader": zod.string(),
+  "coins": zod.number(),
+  "type": zod.string(),
+  "likes": zod.number(),
+  "downloads": zod.number(),
+  "hot": zod.boolean(),
+  "desc": zod.string()
+})
+
+
+/**
  * @summary Get the base64 file data for a material
  */
 export const GetMaterialFileParams = zod.object({
@@ -363,6 +403,24 @@ export const DeleteSubjectParams = zod.object({
 
 export const DeleteSubjectResponseItem = zod.string()
 export const DeleteSubjectResponse = zod.array(DeleteSubjectResponseItem)
+
+
+/**
+ * @summary Rename a subject (cascades to its materials)
+ */
+export const RenameSubjectParams = zod.object({
+  "name": zod.coerce.string()
+})
+
+
+
+
+export const RenameSubjectBody = zod.object({
+  "name": zod.string().min(1)
+})
+
+export const RenameSubjectResponseItem = zod.string()
+export const RenameSubjectResponse = zod.array(RenameSubjectResponseItem)
 
 
 /**

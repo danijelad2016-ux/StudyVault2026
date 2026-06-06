@@ -19,6 +19,9 @@ import {
   UpdateMaterialPriceParams,
   UpdateMaterialPriceBody,
   UpdateMaterialPriceResponse,
+  UpdateMaterialParams,
+  UpdateMaterialBody,
+  UpdateMaterialResponse,
 } from "@workspace/api-zod";
 import {
   db,
@@ -237,6 +240,14 @@ router.post("/materials/:id/like", async (req, res) => {
     res.status(400).json({ error: "Ne možeš lajkati vlastiti materijal." });
     return;
   }
+  const unlocked = await db
+    .select()
+    .from(unlocksTable)
+    .where(eq(unlocksTable.userNickname, u.nickname));
+  if (!unlocked.some((r) => r.materialId === material.id)) {
+    res.status(400).json({ error: "Otključaj materijal prije lajkanja." });
+    return;
+  }
   const existing = await db
     .select()
     .from(likesTable)
@@ -276,6 +287,37 @@ router.patch("/materials/:id/price", async (req, res) => {
     return;
   }
   res.json(UpdateMaterialPriceResponse.parse(updated));
+});
+
+router.patch("/materials/:id", async (req, res) => {
+  const params = UpdateMaterialParams.safeParse(req.params);
+  const body = UpdateMaterialBody.safeParse(req.body);
+  if (!params.success || !body.success) {
+    res.status(400).json({ error: "Neispravni podaci." });
+    return;
+  }
+  if (body.data.nickname !== ADMIN_NICKNAME) {
+    res.status(400).json({ error: "Nemaš ovlasti." });
+    return;
+  }
+  const { nickname: _nickname, ...rest } = body.data;
+  const fields = Object.fromEntries(
+    Object.entries(rest).filter(([, v]) => v !== undefined),
+  );
+  if (Object.keys(fields).length === 0) {
+    res.status(400).json({ error: "Ništa za ažuriranje." });
+    return;
+  }
+  const [updated] = await db
+    .update(materialsTable)
+    .set(fields)
+    .where(eq(materialsTable.id, params.data.id))
+    .returning();
+  if (!updated) {
+    res.status(400).json({ error: "Materijal ne postoji." });
+    return;
+  }
+  res.json(UpdateMaterialResponse.parse(updated));
 });
 
 router.post("/materials/:id/download", async (req, res) => {

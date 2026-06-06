@@ -6,7 +6,7 @@ import {
   DeleteReportParams,
   DeleteReportResponse,
 } from "@workspace/api-zod";
-import { db, reportsTable } from "@workspace/db";
+import { db, reportsTable, unlocksTable } from "@workspace/db";
 import { eq, and } from "drizzle-orm";
 
 const router: IRouter = Router();
@@ -31,6 +31,19 @@ router.post("/reports", async (req, res) => {
     return;
   }
   const { materialId, materialTitle, reportedBy, reason } = parsed.data;
+  const unlocked = await db
+    .select()
+    .from(unlocksTable)
+    .where(
+      and(
+        eq(unlocksTable.userNickname, reportedBy),
+        eq(unlocksTable.materialId, materialId),
+      ),
+    );
+  if (unlocked.length === 0) {
+    res.status(400).json({ error: "Otključaj materijal prije prijave." });
+    return;
+  }
   const existing = await db
     .select()
     .from(reportsTable)

@@ -15,6 +15,7 @@ export * from './getMeParams';
 export * from './healthStatus';
 export * from './loginInput';
 export * from './material';
+export * from './materialEditInput';
 export * from './materialInput';
 export * from './nicknameInput';
 export * from './okResponse';

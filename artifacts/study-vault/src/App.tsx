@@ -249,6 +249,7 @@ export default function App() {
     if (!user || isAdmin()) return;
     const nick = user.nickname;
     if (m.uploader === nick) { showToast("Ne možeš lajkati vlastiti materijal.", "info"); return; }
+    if (!(user.unlocked || []).includes(m.id)) { showToast("Otključaj materijal prije lajkanja.", "info"); return; }
     if ((user.likedMaterials || []).includes(m.id)) { showToast("Već si lajkao ovaj materijal.", "info"); return; }
     try {
       const { user: u } = await api.likeMaterial(m.id, nick);
@@ -262,6 +263,7 @@ export default function App() {
 
   const doReport = async (m: Material, reason: string) => {
     if (!user || isAdmin()) return;
+    if (!(user.unlocked || []).includes(m.id)) { showToast("Otključaj materijal prije prijave.", "info"); setReportTarget(null); return; }
     try {
       await api.createReport({ materialId: m.id, materialTitle: m.title, reportedBy: user.nickname, reason });
       setReportTarget(null);
@@ -467,7 +469,8 @@ function LoginPage({ mode, setMode, error, onLogin, onRegister }: any) {
 function TrendingCard({ m, rank, rankColor, user, isAdmin, onLike }: { m: Material; rank: string; rankColor: string; user: User; isAdmin: boolean; onLike: (m: Material) => void }) {
   const [thumbUrl, setThumbUrl] = useState<string | null>(null);
   const hasLiked = (user.likedMaterials || []).includes(m.id);
-  const canLike = !isAdmin && !hasLiked && m.uploader !== user.nickname;
+  const unlocked = isAdmin || (user.unlocked || []).includes(m.id);
+  const canLike = !isAdmin && unlocked && !hasLiked && m.uploader !== user.nickname;
 
   useEffect(() => {
     if (m.type === "img") {
@@ -500,7 +503,7 @@ function TrendingCard({ m, rank, rankColor, user, isAdmin, onLike }: { m: Materi
           className={`like-btn${hasLiked ? " liked" : ""}`}
           onClick={() => canLike && onLike(m)}
           disabled={!canLike}
-          title={isAdmin ? "Admin ne može lajkati" : hasLiked ? "Već lajkano" : m.uploader === user.nickname ? "Vlastiti materijal" : "Lajkaj"}
+          title={isAdmin ? "Admin ne može lajkati" : !unlocked ? "Otključaj za lajk" : hasLiked ? "Već lajkano" : m.uploader === user.nickname ? "Vlastiti materijal" : "Lajkaj"}
         >
           {hasLiked ? "❤️" : "🤍"} {m.likes}
         </button>
@@ -652,18 +655,22 @@ function MaterialCard({ m, user, isAdmin, onUnlock, onReport, onViewImage, onLik
       </div>
       <div className="material-footer">
         <div className="material-stats">
-          <button
-            className={`like-btn${hasLiked ? " liked" : ""}`}
-            onClick={() => onLike && onLike(m)}
-            disabled={isAdmin || hasLiked || m.uploader === user.nickname}
-            title={isAdmin ? "Admin ne može lajkati" : hasLiked ? "Već lajkano" : m.uploader === user.nickname ? "Vlastiti materijal" : "Lajkaj"}
-          >
-            {hasLiked ? "❤️" : "🤍"} {m.likes}
-          </button>
+          {unlocked && !isAdmin ? (
+            <button
+              className={`like-btn${hasLiked ? " liked" : ""}`}
+              onClick={() => onLike && onLike(m)}
+              disabled={hasLiked || m.uploader === user.nickname}
+              title={hasLiked ? "Već lajkano" : m.uploader === user.nickname ? "Vlastiti materijal" : "Lajkaj"}
+            >
+              {hasLiked ? "❤️" : "🤍"} {m.likes}
+            </button>
+          ) : (
+            <span className="material-stat-item">❤️ {m.likes}</span>
+          )}
           <span className="material-stat-item">📥 {m.downloads}</span>
         </div>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-          {!isAdmin && onReport && (
+          {unlocked && !isAdmin && onReport && (
             <button className="btn btn-sm" style={{ background: "rgba(239,68,68,0.1)", color: "#ef4444", border: "1px solid rgba(239,68,68,0.25)" }} onClick={() => onReport(m)} title="Prijavi sadržaj">🚩</button>
           )}
           {unlocked ? (
@@ -1042,6 +1049,7 @@ function AdminPage({ materials, subjects, settings, reports, accounts, activeTab
   const totalCoins = (accounts as api.ApiPublicUser[]).reduce((s: number, a) => s + (a.coins || 0), 0);
   const [priceVal, setPriceVal] = useState(String(settings.defaultPrice));
   const [yearVal, setYearVal] = useState(String(settings.currentYear));
+  const [editTarget, setEditTarget] = useState<Material | null>(null);
   const newSubjectRef = useRef<HTMLInputElement>(null);
   const priceRefs = useRef<Record<number, HTMLInputElement | null>>({});
 
@@ -1130,6 +1138,42 @@ function AdminPage({ materials, subjects, settings, reports, accounts, activeTab
     }
   };
 
+  const renameSubject = async (sub: string) => {
+    const next = prompt(`Novi naziv za predmet "${sub}":`, sub)?.trim();
+    if (next === undefined || next === null) return;
+    if (!next) { showToast("Naziv ne smije biti prazan.", "error"); return; }
+    if (next === sub) return;
+    try {
+      await api.renameSubject(sub, next);
+      showToast(`Predmet preimenovan u "${next}".`, "success");
+      refresh();
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : "Greška pri preimenovanju.", "error");
+    }
+  };
+
+  const saveMaterialEdit = async (id: number, fields: {
+    title: string; subject: string; grade: string; year: string; professor: string; date: string; desc: string;
+  }) => {
+    if (!fields.title.trim()) { showToast("Naslov ne smije biti prazan.", "error"); return; }
+    try {
+      await api.updateMaterial(id, {
+        title: fields.title.trim(),
+        subject: fields.subject,
+        grade: fields.grade,
+        year: fields.year,
+        professor: fields.professor,
+        date: fields.date,
+        desc: fields.desc,
+      }, ADMIN_NICKNAME);
+      setEditTarget(null);
+      showToast("Podaci o materijalu ažurirani.", "success");
+      refresh();
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : "Greška pri spremanju.", "error");
+    }
+  };
+
   const renderTab = () => {
     switch (activeTab) {
       case "overview":
@@ -1161,6 +1205,9 @@ function AdminPage({ materials, subjects, settings, reports, accounts, activeTab
                           {!mat && <div style={{ color: "#f59e0b", fontSize: 13, marginTop: 4 }}>⚠️ Materijal je već obrisan</div>}
                         </div>
                         <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
+                          {mat && (
+                            <button className="btn btn-secondary btn-sm" onClick={() => setEditTarget(mat)} title="Ispravi podatke o sadržaju">✏️ Uredi podatke</button>
+                          )}
                           {mat && (
                             <button className="btn btn-danger btn-sm" onClick={async () => {
                               if (!confirm(`Obrisati materijal "${mat.title}" i prijavu?`)) return;
@@ -1226,7 +1273,10 @@ function AdminPage({ materials, subjects, settings, reports, accounts, activeTab
                     <input className="admin-price-input" ref={el => { priceRefs.current[m.id] = el; }} type="number" min={1} max={999} defaultValue={m.coins} />
                     <button className="btn btn-secondary btn-sm" onClick={() => savePrice(m.id)}>Spremi</button>
                   </div></td>
-                  <td><button className="btn btn-danger btn-sm" onClick={() => deleteMaterial(m.id)}>🗑️</button></td>
+                  <td><div style={{ display: "flex", gap: 6 }}>
+                    <button className="btn btn-secondary btn-sm" onClick={() => setEditTarget(m)} title="Uredi podatke">✏️</button>
+                    <button className="btn btn-danger btn-sm" onClick={() => deleteMaterial(m.id)} title="Obriši">🗑️</button>
+                  </div></td>
                 </tr>
               ))}
             </tbody>
@@ -1247,6 +1297,7 @@ function AdminPage({ materials, subjects, settings, reports, accounts, activeTab
                     <span style={{ width: 10, height: 10, borderRadius: "50%", background: getSubjectColor(s), display: "inline-block" }} />
                     <div className="subject-item-name">{s}</div>
                     <div className="subject-item-count">{count} gradiva</div>
+                    <button className="btn btn-secondary btn-sm" onClick={() => renameSubject(s)}>✏️ Preimenuj</button>
                     <button className="btn btn-danger btn-sm" onClick={() => deleteSubject(s)}>🗑️ Obriši</button>
                   </div>
                 );
@@ -1305,6 +1356,86 @@ function AdminPage({ materials, subjects, settings, reports, accounts, activeTab
         ))}
       </div>
       <div className="card" style={{ padding: 24 }}>{renderTab()}</div>
+      {editTarget && (
+        <EditMaterialModal
+          material={editTarget}
+          subjects={subjects}
+          onSave={(fields) => saveMaterialEdit(editTarget.id, fields)}
+          onCancel={() => setEditTarget(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+// ========== EDIT MATERIAL MODAL ==========
+function EditMaterialModal({ material, subjects, onSave, onCancel }: {
+  material: Material;
+  subjects: string[];
+  onSave: (fields: { title: string; subject: string; grade: string; year: string; professor: string; date: string; desc: string }) => void;
+  onCancel: () => void;
+}) {
+  const [title, setTitle] = useState(material.title);
+  const [subject, setSubject] = useState(material.subject);
+  const [grade, setGrade] = useState(material.grade);
+  const [year, setYear] = useState(material.year);
+  const [professor, setProfessor] = useState(material.professor);
+  const [date, setDate] = useState(material.date);
+  const [desc, setDesc] = useState(material.desc);
+
+  const subjectOptions = subjects.includes(subject) || !subject ? subjects : [subject, ...subjects];
+  const gradeOptions = GRADE_OPTIONS.includes(grade) || !grade ? GRADE_OPTIONS : [grade, ...GRADE_OPTIONS];
+
+  return (
+    <div className="modal-overlay" onClick={onCancel}>
+      <div className="modal" style={{ maxWidth: 520 }} onClick={e => e.stopPropagation()}>
+        <div className="modal-header">
+          <div className="modal-title">✏️ Uredi podatke o sadržaju</div>
+          <button className="modal-close" onClick={onCancel}>✕</button>
+        </div>
+        <div className="modal-body" style={{ display: "grid", gap: 14 }}>
+          <div className="form-group">
+            <label className="form-label">Naslov</label>
+            <input className="form-input" type="text" value={title} onChange={e => setTitle(e.target.value)} />
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
+            <div className="form-group">
+              <label className="form-label">Predmet</label>
+              <select className="form-input" value={subject} onChange={e => setSubject(e.target.value)}>
+                {subjectOptions.map(s => <option key={s} value={s}>{s}</option>)}
+              </select>
+            </div>
+            <div className="form-group">
+              <label className="form-label">Razred</label>
+              <select className="form-input" value={grade} onChange={e => setGrade(e.target.value)}>
+                {gradeOptions.map(g => <option key={g} value={g}>{g}</option>)}
+              </select>
+            </div>
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
+            <div className="form-group">
+              <label className="form-label">Profesor</label>
+              <input className="form-input" type="text" value={professor} onChange={e => setProfessor(e.target.value)} />
+            </div>
+            <div className="form-group">
+              <label className="form-label">Datum</label>
+              <input className="form-input" type="text" placeholder="npr. 12.5.2025." value={date} onChange={e => setDate(e.target.value)} />
+            </div>
+          </div>
+          <div className="form-group">
+            <label className="form-label">Školska godina</label>
+            <input className="form-input" type="text" placeholder="npr. 2024/25" value={year} onChange={e => setYear(e.target.value)} />
+          </div>
+          <div className="form-group">
+            <label className="form-label">Opis</label>
+            <textarea className="form-input" rows={3} value={desc} onChange={e => setDesc(e.target.value)} />
+          </div>
+        </div>
+        <div className="modal-footer" style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
+          <button className="btn btn-secondary" onClick={onCancel}>Odustani</button>
+          <button className="btn btn-primary" onClick={() => onSave({ title, subject, grade, year, professor, date, desc })}>💾 Spremi</button>
+        </div>
+      </div>
     </div>
   );
 }

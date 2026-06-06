@@ -28,6 +28,7 @@ import type {
   HealthStatus,
   LoginInput,
   Material,
+  MaterialEditInput,
   MaterialInput,
   NicknameInput,
   OkResponse,
@@ -576,6 +577,78 @@ export const useDeleteMaterial = <TError = ErrorType<ErrorResponse>,
         TContext
       > => {
       return useMutation(getDeleteMaterialMutationOptions(options));
+    }
+
+export const getUpdateMaterialUrl = (id: number,) => {
+
+
+
+
+  return `/api/materials/${id}`
+}
+
+/**
+ * @summary Edit a material's metadata (admin)
+ */
+export const updateMaterial = async (id: number,
+    materialEditInput: MaterialEditInput, options?: RequestInit): Promise<Material> => {
+
+  return customFetch<Material>(getUpdateMaterialUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      materialEditInput,)
+  }
+);}
+
+
+
+
+export const getUpdateMaterialMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateMaterial>>, TError,{id: number;data: BodyType<MaterialEditInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateMaterial>>, TError,{id: number;data: BodyType<MaterialEditInput>}, TContext> => {
+
+const mutationKey = ['updateMaterial'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateMaterial>>, {id: number;data: BodyType<MaterialEditInput>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateMaterial(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateMaterialMutationResult = NonNullable<Awaited<ReturnType<typeof updateMaterial>>>
+    export type UpdateMaterialMutationBody = BodyType<MaterialEditInput>
+    export type UpdateMaterialMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Edit a material's metadata (admin)
+ */
+export const useUpdateMaterial = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateMaterial>>, TError,{id: number;data: BodyType<MaterialEditInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateMaterial>>,
+        TError,
+        {id: number;data: BodyType<MaterialEditInput>},
+        TContext
+      > => {
+      return useMutation(getUpdateMaterialMutationOptions(options));
     }
 
 export const getGetMaterialFileUrl = (id: number,) => {
@@ -1375,6 +1448,78 @@ export const useDeleteSubject = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getDeleteSubjectMutationOptions(options));
+    }
+
+export const getRenameSubjectUrl = (name: string,) => {
+
+
+
+
+  return `/api/subjects/${name}`
+}
+
+/**
+ * @summary Rename a subject (cascades to its materials)
+ */
+export const renameSubject = async (name: string,
+    subjectInput: SubjectInput, options?: RequestInit): Promise<string[]> => {
+
+  return customFetch<string[]>(getRenameSubjectUrl(name),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      subjectInput,)
+  }
+);}
+
+
+
+
+export const getRenameSubjectMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof renameSubject>>, TError,{name: string;data: BodyType<SubjectInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof renameSubject>>, TError,{name: string;data: BodyType<SubjectInput>}, TContext> => {
+
+const mutationKey = ['renameSubject'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof renameSubject>>, {name: string;data: BodyType<SubjectInput>}> = (props) => {
+          const {name,data} = props ?? {};
+
+          return  renameSubject(name,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RenameSubjectMutationResult = NonNullable<Awaited<ReturnType<typeof renameSubject>>>
+    export type RenameSubjectMutationBody = BodyType<SubjectInput>
+    export type RenameSubjectMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Rename a subject (cascades to its materials)
+ */
+export const useRenameSubject = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof renameSubject>>, TError,{name: string;data: BodyType<SubjectInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof renameSubject>>,
+        TError,
+        {name: string;data: BodyType<SubjectInput>},
+        TContext
+      > => {
+      return useMutation(getRenameSubjectMutationOptions(options));
     }
 
 export const getGetSettingsUrl = () => {

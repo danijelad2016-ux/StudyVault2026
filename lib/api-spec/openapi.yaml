@@ -175,6 +175,35 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+    patch:
+      operationId: updateMaterial
+      tags: [materials]
+      summary: Edit a material's metadata (admin)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MaterialEditInput"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Material"
+        "400":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /materials/{id}/file:
     get:
       operationId: getMaterialFile
@@ -427,6 +456,37 @@ paths:
                 type: array
                 items:
                   type: string
+    patch:
+      operationId: renameSubject
+      tags: [subjects]
+      summary: Rename a subject (cascades to its materials)
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubjectInput"
+      responses:
+        "200":
+          description: Subjects after rename
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: string
+        "400":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /settings:
     get:
       operationId: getSettings
@@ -701,6 +761,29 @@ components:
         uploader:
           type: string
         fileData:
+          type: string
+    MaterialEditInput:
+      type: object
+      required: [nickname]
+      properties:
+        nickname:
+          type: string
+        title:
+          type: string
+          minLength: 1
+        subject:
+          type: string
+        grade:
+          type: string
+        year:
+          type: string
+        professor:
+          type: string
+        date:
+          type: string
+        desc:
+          type: string
+        type:
           type: string
     UploadResult:
       type: object

@@ -173,6 +173,26 @@ export function updateMaterialPrice(
   });
 }
 
+export function updateMaterial(
+  id: number,
+  fields: {
+    title?: string;
+    subject?: string;
+    grade?: string;
+    year?: string;
+    professor?: string;
+    date?: string;
+    desc?: string;
+    type?: string;
+  },
+  nickname: string,
+): Promise<ApiMaterial> {
+  return apiFetch(`/materials/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify({ ...fields, nickname }),
+  });
+}
+
 export function downloadMaterial(id: number): Promise<{ ok: boolean }> {
   return apiFetch(`/materials/${id}/download`, { method: "POST" });
 }
@@ -213,6 +233,16 @@ export function createSubject(name: string): Promise<string[]> {
 export function deleteSubject(name: string): Promise<string[]> {
   return apiFetch(`/subjects/${encodeURIComponent(name)}`, {
     method: "DELETE",
+  });
+}
+
+export function renameSubject(
+  oldName: string,
+  newName: string,
+): Promise<string[]> {
+  return apiFetch(`/subjects/${encodeURIComponent(oldName)}`, {
+    method: "PATCH",
+    body: JSON.stringify({ name: newName }),
   });
 }
 
